@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-dev
+out
+.env
+.env.local
+*.log
+coverage
+playwright-report
+test-results
+backups
+.DS_Store
+tsconfig.tsbuildinfo
+.tmp-diagnostico.ts

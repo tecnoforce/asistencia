@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: asistencia
+      POSTGRES_PASSWORD: asistencia_dev
+      POSTGRES_DB: asistencia
+      TZ: America/Mexico_City
+    ports:
+      - '5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U asistencia -d asistencia']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://asistencia:asistencia_dev@db:5432/asistencia?schema=public
+      AUTH_SECRET: cambia-esto-por-un-secreto-de-al-menos-32-caracteres
+      APP_URL: http://localhost:3000
+      TZ: America/Mexico_City
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: CambiaEstaContrasena123
+      NOMBRE_INSTITUCION: Recursos Humanos
+      RUN_SEED: 'true'
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./backups:/app/backups
+
+volumes:
+  pgdata:

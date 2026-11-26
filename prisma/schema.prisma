@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EstatusEmpleado {
+  ACTIVO
+  BAJA
+}
+
+enum OrigenAsistencia {
+  KIOSCO
+  MANUAL
+}
+
+enum RolAdmin {
+  ADMIN
+  RH
+  CONSULTA
+}
+
+enum EstadoImportacion {
+  SIMULADA
+  APLICADA
+  CANCELADA
+}
+
+enum TipoIncidencia {
+  PERMISO
+  INCAPACIDAD
+  VACACIONES
+  COMISION
+  OTRO
+}
+
+model Empleado {
+  id                 Int             @id @default(autoincrement())
+  numeroEmpleado     String          @unique @map("numero_empleado") @db.VarChar(20)
+  nombreCompleto     String          @map("nombre_completo") @db.VarChar(200)
+  puesto             String?         @db.VarChar(150)
+  direccionArea      String?         @map("direccion_area") @db.VarChar(200)
+  estado             String?         @db.VarChar(80)
+  municipio          String?         @db.VarChar(100)
+  cuadrante          Int?
+  fechaContratacion  DateTime?       @map("fecha_contratacion") @db.Date
+  telefono           String?         @db.VarChar(15)
+  telefonoEmergencia String?         @map("telefono_emergencia") @db.VarChar(15)
+  correo             String?         @db.VarChar(150)
+  rfc                String?         @db.VarChar(13)
+  curp               String?         @unique @db.VarChar(18)
+  nss                String?         @db.VarChar(11)
+  domicilio          String?         @db.VarChar(300)
+  codigoPostal       String?         @map("codigo_postal") @db.VarChar(5)
+  escolaridad        String?         @db.VarChar(60)
+  estatus            EstatusEmpleado @default(ACTIVO)
+  fechaBaja          DateTime?       @map("fecha_baja") @db.Date
+  importacionId      Int?            @map("importacion_id")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  asistencias Asistencia[]
+  incidencias Incidencia[]
+  importacion Importacion? @relation(fields: [importacionId], references: [id])
+
+  @@index([estatus])
+  @@index([cuadrante])
+  @@index([nombreCompleto])
+  @@map("empleados")
+}
+
+model Asistencia {
+  id          Int              @id @default(autoincrement())
+  empleadoId  Int              @map("empleado_id")
+  fecha       DateTime         @db.Date
+  hora        DateTime         @db.Time(0)
+  origen      OrigenAsistencia @default(KIOSCO)
+  observacion String?          @db.VarChar(300)
+  ipOrigen    String?          @map("ip_origen") @db.VarChar(45)
+  userAgent   String?          @map("user_agent") @db.VarChar(300)
+  creadoPorId Int?             @map("creado_por_id")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  empleado  Empleado      @relation(fields: [empleadoId], references: [id])
+  creadoPor UsuarioAdmin? @relation(fields: [creadoPorId], references: [id])
+
+  @@unique([empleadoId, fecha], name: "uq_asistencia_empleado_fecha")
+  @@index([fecha])
+  @@map("asistencias")
+}
+
+model UsuarioAdmin {
+  id               Int       @id @default(autoincrement())
+  email            String    @unique @db.VarChar(150)
+  nombre           String    @db.VarChar(120)
+  passwordHash     String    @map("password_hash")
+  rol              RolAdmin  @default(RH)
+  activo           Boolean   @default(true)
+  intentosFallidos Int       @default(0) @map("intentos_fallidos")
+  bloqueadoHasta   DateTime? @map("bloqueado_hasta") @db.Timestamptz(6)
+  ultimoAcceso     DateTime? @map("ultimo_acceso") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  asistencias  Asistencia[]
+  importaciones Importacion[]
+  auditoria    AuditLog[]
+
+  @@map("usuarios_admin")
+}
+
+model Importacion {
+  id                Int               @id @default(autoincrement())
+  nombreArchivo     String            @map("nombre_archivo") @db.VarChar(200)
+  hoja              String            @db.VarChar(100)
+  usuarioId         Int               @map("usuario_id")
+  estado            EstadoImportacion @default(SIMULADA)
+  totalFilas        Int               @default(0) @map("total_filas")
+  nuevos            Int               @default(0)
+  existentes        Int               @default(0)
+  duplicadosArchivo Int               @default(0) @map("duplicados_archivo")
+  vacantes          Int               @default(0)
+  invalidos         Int               @default(0)
+  conflictos        Int               @default(0)
+  insertados        Int               @default(0)
+  filasJson         Json?             @map("filas_json")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  aplicadaEn        DateTime?         @map("aplicada_en") @db.Timestamptz(6)
+
+  usuario   UsuarioAdmin @relation(fields: [usuarioId], references: [id])
+  empleados Empleado[]
+
+  @@index([createdAt])
+  @@map("importaciones")
+}
+
+model Configuracion {
+  clave String @id @db.VarChar(60)
+  valor String @db.VarChar(300)
+
+  @@map("configuracion")
+}
+
+model DiaInhabil {
+  id          Int      @id @default(autoincrement())
+  fecha       DateTime @unique @db.Date
+  descripcion String   @db.VarChar(150)
+
+  @@map("dias_inhabiles")
+}
+
+model Incidencia {
+  id          Int            @id @default(autoincrement())
+  empleadoId  Int            @map("empleado_id")
+  tipo        TipoIncidencia
+  fechaInicio DateTime       @map("fecha_inicio") @db.Date
+  fechaFin    DateTime       @map("fecha_fin") @db.Date
+  nota        String?        @db.VarChar(300)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  empleado Empleado @relation(fields: [empleadoId], references: [id])
+
+  @@index([empleadoId, fechaInicio, fechaFin])
+  @@map("incidencias")
+}
+
+model AuditLog {
+  id        Int           @id @default(autoincrement())
+  usuarioId Int?          @map("usuario_id")
+  accion    String        @db.VarChar(60)
+  entidad   String?       @db.VarChar(60)
+  entidadId String?       @map("entidad_id") @db.VarChar(40)
+  detalle   Json?
+  ip        String?       @db.VarChar(45)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  usuario UsuarioAdmin? @relation(fields: [usuarioId], references: [id])
+
+  @@index([createdAt])
+  @@map("audit_log")
+}

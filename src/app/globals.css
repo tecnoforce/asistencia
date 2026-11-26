@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* Valores claros por defecto. El provider sobrescribe el conjunto en `.dark`. */
+:root {
+  color-scheme: light;
+  --tema-primary: oklch(45% 0.15 255);
+  --tema-primary-fg: oklch(99% 0 0);
+  --tema-success: oklch(45% 0.13 150);
+  --tema-success-fg: oklch(99% 0 0);
+  --tema-warning: oklch(62% 0.13 75);
+  --tema-warning-fg: oklch(99% 0 0);
+  --tema-danger: oklch(52% 0.2 25);
+  --tema-danger-fg: oklch(99% 0 0);
+  --tema-surface: oklch(100% 0 0);
+  --tema-muted: oklch(96% 0.01 255);
+  --tema-foreground: oklch(20% 0.02 255);
+  --tema-border: oklch(89% 0.01 255);
+  --tema-ring: oklch(55% 0.15 255);
+}
+
+.dark {
+  color-scheme: dark;
+  --tema-primary: oklch(72% 0.13 255);
+  --tema-primary-fg: oklch(17% 0.03 255);
+  --tema-success: oklch(72% 0.14 150);
+  --tema-success-fg: oklch(17% 0.03 150);
+  --tema-warning: oklch(78% 0.13 75);
+  --tema-warning-fg: oklch(20% 0.04 75);
+  --tema-danger: oklch(72% 0.17 25);
+  --tema-danger-fg: oklch(18% 0.04 25);
+  --tema-surface: oklch(19% 0.02 255);
+  --tema-muted: oklch(14% 0.02 255);
+  --tema-foreground: oklch(94% 0.01 255);
+  --tema-border: oklch(32% 0.02 255);
+  --tema-ring: oklch(72% 0.13 255);
+}
+
+/* `inline` hace que las utilidades resuelvan la variable en el elemento,
+   por lo que `.dark` puede cambiarlas sin regenerar clases. */
+@theme inline {
+  --color-primary: var(--tema-primary);
+  --color-primary-fg: var(--tema-primary-fg);
+  --color-success: var(--tema-success);
+  --color-success-fg: var(--tema-success-fg);
+  --color-warning: var(--tema-warning);
+  --color-warning-fg: var(--tema-warning-fg);
+  --color-danger: var(--tema-danger);
+  --color-danger-fg: var(--tema-danger-fg);
+  --color-surface: var(--tema-surface);
+  --color-muted: var(--tema-muted);
+  --color-foreground: var(--tema-foreground);
+  --color-border: var(--tema-border);
+  --color-ring: var(--tema-ring);
+  --radius-card: 0.75rem;
+  --touch-target: 3rem;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply antialiased;
+  }
+  body {
+    @apply bg-muted text-foreground font-sans;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+}

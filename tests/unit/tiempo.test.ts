@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import {
+  aMinutos,
+  dentroDeVentana,
+  esDiaHabil,
+  esRetardo,
+  fechaDeBD,
+  formatearFechaMX,
+  formatearHoraMX,
+  minutosDeRetardo,
+} from '@/lib/tiempo';
+
+describe('utilería de tiempo', () => {
+  it('convierte horas a minutos', () => {
+    expect(aMinutos('09:30')).toBe(570);
+    expect(aMinutos('00:00')).toBe(0);
+  });
+
+  it('respeta ventanas que cruzan la medianoche', () => {
+    expect(dentroDeVentana('23:30', '22:00', '05:00')).toBe(true);
+    expect(dentroDeVentana('03:00', '22:00', '05:00')).toBe(true);
+    expect(dentroDeVentana('12:00', '22:00', '05:00')).toBe(false);
+    expect(dentroDeVentana('09:00', '05:00', '23:59')).toBe(true);
+  });
+
+  it('identifica días hábiles e inhábiles', () => {
+    const config = { diasLaborales: [1, 2, 3, 4, 5] };
+    expect(esDiaHabil(new Date('2024-01-01T00:00:00.000Z'), config)).toBe(true); // lunes
+    expect(esDiaHabil(new Date('2024-01-06T00:00:00.000Z'), config)).toBe(false); // sábado
+    expect(
+      esDiaHabil(new Date('2024-01-01T00:00:00.000Z'), config, [new Date('2024-01-01T00:00:00.000Z')]),
+    ).toBe(false);
+  });
+
+  it('calcula retardo con tolerancia', () => {
+    const config = { horaEntrada: '09:00', toleranciaMinutos: 10 };
+    expect(esRetardo('1970-01-01T09:05:00.000Z', config)).toBe(false);
+    expect(esRetardo('1970-01-01T09:11:00.000Z', config)).toBe(true);
+    expect(minutosDeRetardo('1970-01-01T09:25:00.000Z', config)).toBe(15);
+  });
+
+  it('formatea fechas y horas en estilo mexicano', () => {
+    const fecha = new Date('2024-01-05T00:00:00.000Z');
+    expect(formatearFechaMX(fecha)).toBe('05/01/2024');
+    expect(fechaDeBD(fecha)).toBe('2024-01-05');
+    expect(formatearHoraMX(new Date('1970-01-01T14:07:03.000Z'))).toBe('14:07:03');
+  });
+});
