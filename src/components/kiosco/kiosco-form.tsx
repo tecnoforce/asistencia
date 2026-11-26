@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { LogoSep } from '@/components/branding/logo-sep';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { mensajeKiosco } from '@/lib/mensajes';
@@ -110,6 +111,7 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
   return (
     <main data-hidratado={hidratado ? 'true' : 'false'} className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-6 px-3 py-8 sm:max-w-2xl sm:px-6 sm:py-12 lg:max-w-3xl">
       <header className="space-y-2 px-14 text-center sm:px-0">
+        <LogoSep />
         <p className="text-sm font-semibold uppercase tracking-wide text-primary">
           {nombreInstitucion}
         </p>
