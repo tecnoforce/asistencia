@@ -100,7 +100,7 @@ Resumen:
    TZ=America/Mexico_City
    ADMIN_EMAIL=admin@$(PRIMARY_DOMAIN)
    ADMIN_PASSWORD=<contraseña-larga-y-única>
-   NOMBRE_INSTITUCION=Secretaría de Salud
+   NOMBRE_INSTITUCION=Secretaría de Educación
    RATE_LIMIT_BUSCAR_POR_MIN=20
    RATE_LIMIT_REGISTRAR_POR_MIN=10
    ```
