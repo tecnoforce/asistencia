@@ -38,10 +38,7 @@ git add .
 git commit -m "chore(deploy): prepare EasyPanel deployment"
 
 git fetch origin
-git merge origin/main --allow-unrelated-histories
-# Resolver README.md conservando la versión local (más completa).
-git add README.md
-git commit -m "merge: reconcile upstream README"
+git merge -X ours --allow-unrelated-histories origin/main -m "merge: reconcile upstream README"
 
 git push -u origin main
 ```
@@ -123,7 +120,7 @@ Generar `AUTH_SECRET`:
 Notas:
 
 - `APP_URL` debe coincidir con el `Origin` que envía el navegador; por eso se usa la variable mágica en lugar de un dominio escrito a mano.
-- `NODE_ENV=production` activa cookies `secure`; el dominio de Easypanel already termina HTTPS.
+- `NODE_ENV=production` activa cookies `secure`; el dominio de Easypanel ya termina HTTPS.
 - El seed crea el ADMIN y 10 empleados ficticios. Guardar `ADMIN_EMAIL` y `ADMIN_PASSWORD` antes del primer arranque: el seed no actualiza la contraseña de usuarios ya existentes.
 - Tras el primer login, cambiar la contraseña desde el panel. Opcionalmente poner `RUN_SEED=false` y volver a desplegar.
 
