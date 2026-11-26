@@ -66,7 +66,8 @@ export async function registrarManual(
     throw new AppError('EMPLEADO_INACTIVO', 'El empleado no está activo.');
   }
   const fecha = new Date(`${datos.fecha}T00:00:00.000Z`);
-  const hora = new Date(`1970-01-01T${datos.hora.padEnd(8, '0')}.000Z`);
+  const horaTexto = datos.hora.length === 5 ? `${datos.hora}:00` : datos.hora;
+  const hora = new Date(`1970-01-01T${horaTexto}.000Z`);
   try {
     const registro = await prisma.asistencia.create({
       data: {

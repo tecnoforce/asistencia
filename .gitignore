@@ -8,6 +8,7 @@ out
 coverage
 playwright-report
 test-results
+.playwright-mcp/
 backups
 .DS_Store
 tsconfig.tsbuildinfo

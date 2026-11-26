@@ -7,15 +7,28 @@ import { PrismaClient } from '@prisma/client';
 import { AppError } from '@/lib/errores';
 import { consumirLimite } from '@/lib/rate-limit';
 import { registrarEnKiosco } from '@/lib/servicios/asistencia';
+import { registrarManual } from '@/lib/servicios/asistencias-admin';
 import { aplicarImportacion, simularImportacion } from '@/lib/servicios/importaciones';
 import { generarReporte } from '@/lib/servicios/reportes';
 
 const prisma = new PrismaClient();
 const hoy = DateTime.now().setZone('America/Mexico_City').toISODate()!;
-const numerosPrueba = ['990001', '990002', '990003', '900001', '900002'];
+const numerosPrueba = ['990001', '990002', '990003', '990004', '900001', '900002'];
 const contexto = { ip: '127.0.0.1', userAgent: 'vitest' };
 
 async function limpiar() {
+  const empleados = await prisma.empleado.findMany({
+    where: { numeroEmpleado: { in: numerosPrueba } },
+    select: { id: true },
+  });
+  const filtrosAuditoria = empleados.map((empleado) => ({
+    detalle: { path: ['empleadoId'], equals: empleado.id },
+  }));
+  if (filtrosAuditoria.length) {
+    await prisma.auditLog.deleteMany({
+      where: { accion: 'ASISTENCIA_MANUAL', OR: filtrosAuditoria },
+    });
+  }
   await prisma.asistencia.deleteMany({
     where: { empleado: { numeroEmpleado: { in: numerosPrueba } } },
   });
@@ -86,6 +99,34 @@ describe('registro de asistencia en kiosco', () => {
     const reporte = await generarReporte('r1', { fechaInicio: hoy, fechaFin: hoy });
     expect(reporte.encabezados).toContain('Fecha');
     expect(reporte.filas.some((fila) => fila.includes('990001'))).toBe(true);
+  });
+});
+
+describe('registro manual de asistencia', () => {
+  it('un segundo registro el mismo día responde 409 y no crea duplicado', async () => {
+    const empleado = await crearEmpleado('990004');
+    const admin = await prisma.usuarioAdmin.findFirst({ where: { activo: true } });
+    expect(admin).not.toBeNull();
+    const usuario = { id: admin!.id, nombre: admin!.nombre };
+    const datos = {
+      empleadoId: empleado.id,
+      fecha: hoy,
+      hora: '09:00',
+      motivo: 'Primera asistencia manual',
+    };
+
+    const primero = await registrarManual(datos, usuario, contexto.ip);
+    await expect(
+      registrarManual({ ...datos, motivo: 'Segunda asistencia manual' }, usuario, contexto.ip),
+    ).rejects.toMatchObject({
+      codigo: 'YA_REGISTRADA',
+      status: 409,
+    } satisfies Partial<AppError>);
+
+    const registros = await prisma.asistencia.findMany({ where: { empleadoId: empleado.id } });
+    expect(registros).toHaveLength(1);
+    expect(registros[0]?.id).toBe(primero.id);
+    expect(registros[0]?.observacion).toBe('Primera asistencia manual');
   });
 });
 
