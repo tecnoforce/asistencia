@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { registrarAuditoria } from '@/lib/auditoria';
 import { hashContrasena, requerirRol } from '@/lib/auth';
@@ -51,6 +52,12 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json(
+        { ok: false, codigo: 'VALIDACION', mensaje: 'Ese correo ya está registrado.' },
+        { status: 400 },
+      );
+    }
     return respuestaError(error);
   }
 }

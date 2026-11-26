@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 
 export function LoginForm({ returnTo }: { returnTo?: string }) {
   const router = useRouter();
@@ -59,9 +60,8 @@ export function LoginForm({ returnTo }: { returnTo?: string }) {
             </div>
             <div className="space-y-1">
               <label htmlFor="password" className="text-sm font-medium">Contraseña</label>
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 value={password}
