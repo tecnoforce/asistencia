@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 import type { Celda } from '../excel/exportar';
 import { AppError } from '../errores';
-import type { EstadoCeldaReporte, EstadoReporte } from '../tipos-reporte';
+import type { EstadoReporte } from '../tipos-reporte';
 import { obtenerConfiguracion } from '../config';
 import { prisma } from '../db';
 import {
@@ -27,10 +27,8 @@ export interface ResultadoReporte {
   nombre: string;
   encabezados: string[];
   filas: Celda[][];
-  /** Paralelo a `filas`: permite resaltar retardos y faltas sin alterar los datos exportables. */
+  /** Paralelo a `filas`: estado de la columna `Estatus` (solo R1 y R7), sin alterar los datos exportables. */
   estados?: EstadoReporte[];
-  /** Paralelo a `filas[c]`: usado por la matriz R5 para resaltar celdas `R`/`F`. */
-  celdas?: EstadoCeldaReporte[][];
 }
 
 function validarRango(filtros: FiltrosReporte) {
@@ -157,7 +155,6 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
           const porcentaje = habitiles ? Math.round((a.asistencias / habitiles) * 100) : 0;
           return [e.numeroEmpleado, e.nombreCompleto, habitiles, a.asistencias, a.retardos, faltasPorEmpleado.get(e.id) ?? 0, `${porcentaje}%`];
         }),
-        estados: empleados.map((): EstadoReporte => 'normal'),
       };
     }
     case 'r3': {
@@ -169,7 +166,6 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         nombre: 'faltas_por_rango',
         encabezados: ['Número', 'Nombre', 'Fecha'],
         filas,
-        estados: filas.map((): EstadoReporte => 'falta'),
       };
     }
     case 'r4': {
@@ -189,7 +185,6 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
           formatearHoraMX(a.hora),
           minutosDeRetardo(a.hora, config),
         ]),
-        estados: retardos.map((): EstadoReporte => 'retardo'),
       };
     }
     case 'r5': {
@@ -209,32 +204,22 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
       ]);
       const asistenciaPorDia = new Map(asistencias.map((a) => [`${a.empleadoId}-${fechaDeBD(a.fecha)}`, a]));
       const dias = fechasEntre(filtros.fechaInicio, filtros.fechaFin);
-      const filas: Celda[][] = empleados.map((e) => [
-        e.numeroEmpleado,
-        e.nombreCompleto,
-        ...dias.map((d) => {
-          if (!esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)) return '—';
-          const asistencia = asistenciaPorDia.get(`${e.id}-${d}`);
-          if (asistencia) return esRetardo(asistencia.hora, config) ? 'R' : '✔';
-          const justificado = incidencias.some(
-            (i) => i.empleadoId === e.id && d >= fechaDeBD(i.fechaInicio) && d <= fechaDeBD(i.fechaFin),
-          );
-          return justificado ? 'J' : 'F';
-        }),
-      ]);
-      const celdas: EstadoCeldaReporte[][] = filas.map((fila) =>
-        fila.map((valor, indice): EstadoCeldaReporte => {
-          if (indice < 2) return 'normal';
-          if (valor === 'R') return 'retardo';
-          if (valor === 'F') return 'falta';
-          return 'normal';
-        }),
-      );
       return {
         nombre: 'matriz_asistencia',
         encabezados: ['Número', 'Nombre', ...dias.map((d) => formatearFechaMX(d))],
-        filas,
-        celdas,
+        filas: empleados.map((e) => [
+          e.numeroEmpleado,
+          e.nombreCompleto,
+          ...dias.map((d) => {
+            if (!esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)) return '—';
+            const asistencia = asistenciaPorDia.get(`${e.id}-${d}`);
+            if (asistencia) return esRetardo(asistencia.hora, config) ? 'R' : '✔';
+            const justificado = incidencias.some(
+              (i) => i.empleadoId === e.id && d >= fechaDeBD(i.fechaInicio) && d <= fechaDeBD(i.fechaFin),
+            );
+            return justificado ? 'J' : 'F';
+          }),
+        ]),
       };
     }
     case 'r6': {
@@ -264,7 +249,6 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         nombre: 'asistencia_por_cuadrante',
         encabezados: ['Cuadrante', 'Puesto', 'Empleados', 'Días hábiles', 'Asistencias', 'Retardos', '% asistencia'],
         filas,
-        estados: filas.map((): EstadoReporte => 'normal'),
       };
     }
     case 'r7': {

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 import { ZONA } from '@/lib/tiempo';
-import type { EstadoCeldaReporte, EstadoReporte } from '@/lib/tipos-reporte';
+import type { EstadoReporte } from '@/lib/tipos-reporte';
 import { TablaGenerica } from './tabla-generica';
 
 const REPORTES = [
@@ -24,7 +24,6 @@ interface Reporte {
   encabezados: string[];
   filas: (string | number)[][];
   estados?: EstadoReporte[];
-  celdas?: EstadoCeldaReporte[][];
 }
 
 export function ReportesClient({ empleados }: { empleados: { id: number; numeroEmpleado: string; nombreCompleto: string }[] }) {
@@ -134,7 +133,6 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
             encabezados={reporte.encabezados}
             filas={reporte.filas}
             estados={reporte.estados}
-            celdas={reporte.celdas}
           />
         </section>
       )}

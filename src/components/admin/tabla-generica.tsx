@@ -2,7 +2,7 @@
 
 import { ContenedorTabla } from './tabla-scroll';
 import { cn } from '@/lib/utils';
-import type { EstadoCeldaReporte, EstadoReporte } from '@/lib/tipos-reporte';
+import type { EstadoReporte } from '@/lib/tipos-reporte';
 import {
   flexRender,
   getCoreRowModel,
@@ -14,17 +14,10 @@ interface Props {
   encabezados: string[];
   filas: (string | number)[][];
   estados?: EstadoReporte[];
-  celdas?: EstadoCeldaReporte[][];
   vacio?: string;
 }
 
-const CLASES_FILA: Record<EstadoReporte, string> = {
-  normal: '',
-  retardo: 'bg-warning/15 text-warning',
-  falta: 'bg-danger/10 text-danger',
-};
-
-const CLASES_CELDA: Record<EstadoCeldaReporte, string> = {
+const CLASES_ESTATUS: Record<EstadoReporte, string> = {
   normal: '',
   retardo: 'bg-warning/15 text-warning',
   falta: 'bg-danger/10 text-danger',
@@ -34,9 +27,9 @@ export function TablaGenerica({
   encabezados,
   filas,
   estados,
-  celdas,
   vacio = 'No hay registros.',
 }: Props) {
+  const indiceEstatus = encabezados.findIndex((encabezado) => encabezado === 'Estatus');
   const columnas: ColumnDef<(string | number)[]>[] = encabezados.map((encabezado, indice) => ({
     id: `col-${indice}`,
     header: encabezado,
@@ -73,18 +66,17 @@ export function TablaGenerica({
             tabla.getRowModel().rows.map((fila) => {
               const estado = estados?.[fila.index] ?? 'normal';
               return (
-                <tr
-                  key={fila.id}
-                  data-estado={estado}
-                  className={cn('border-t border-border', CLASES_FILA[estado])}
-                >
+                <tr key={fila.id} className="border-t border-border">
                   {fila.getVisibleCells().map((celda, indiceCelda) => {
-                    const estadoCelda = celdas?.[fila.index]?.[indiceCelda] ?? 'normal';
+                    const esEstatus = indiceCelda === indiceEstatus;
                     return (
                       <td
                         key={celda.id}
-                        data-estado={estadoCelda}
-                        className={cn('whitespace-nowrap px-3 py-2', CLASES_CELDA[estadoCelda])}
+                        data-estado={esEstatus ? estado : undefined}
+                        className={cn(
+                          'whitespace-nowrap px-3 py-2',
+                          esEstatus && CLASES_ESTATUS[estado],
+                        )}
                       >
                         {flexRender(celda.column.columnDef.cell, celda.getContext())}
                       </td>
