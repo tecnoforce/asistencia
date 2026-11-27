@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BuscadorEmpleado } from '@/components/admin/buscador-empleado';
 import { Button } from '@/components/ui/button';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 import type { OpcionEmpleado } from '@/lib/busqueda-empleados';
 
@@ -29,6 +30,10 @@ export function RegistroManualForm({
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
     if (empleadoId === null) return;
+    if (!fecha) {
+      setError('Captura la fecha en formato dd/mm/aaaa.');
+      return;
+    }
     setCargando(true);
     setError(null);
     setMensaje(null);
@@ -67,7 +72,7 @@ export function RegistroManualForm({
       </div>
       <div className="space-y-1">
         <label htmlFor="fecha-manual" className="text-xs font-medium">Fecha</label>
-        <Input id="fecha-manual" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
+        <FechaInput id="fecha-manual" value={fecha} onChange={setFecha} required />
       </div>
       <div className="space-y-1">
         <label htmlFor="hora-manual" className="text-xs font-medium">Hora</label>

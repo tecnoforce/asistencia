@@ -1,6 +1,7 @@
 'use client';
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { fechaAControl } from '@/lib/tiempo';
 
 interface Dato {
   fecha: string;
@@ -14,7 +15,7 @@ export function GraficaAsistencias({ datos }: { datos: Dato[] }) {
       <ResponsiveContainer width="100%" height="85%">
         <BarChart data={datos}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
-          <XAxis dataKey="fecha" tick={{ fontSize: 11, fill: 'var(--color-foreground)' }} interval={2} />
+          <XAxis dataKey="fecha" tickFormatter={fechaAControl} tick={{ fontSize: 11, fill: 'var(--color-foreground)' }} interval={2} />
           <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--color-foreground)' }} />
           <Tooltip
             contentStyle={{

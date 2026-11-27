@@ -3,11 +3,13 @@ import { RegistroManualForm } from '@/components/admin/registro-manual-form';
 import { ContenedorTabla } from '@/components/admin/tabla-scroll';
 import { TituloPagina } from '@/components/admin/titulo-pagina';
 import { Card, CardContent } from '@/components/ui/card';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 import { leerSesion } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { consultarAsistencias } from '@/lib/servicios/asistencias-admin';
-import { formatearFechaMX, formatearHoraMX } from '@/lib/tiempo';
+import { DateTime } from 'luxon';
+import { formatearFechaMX, formatearHoraMX, ZONA } from '@/lib/tiempo';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +41,7 @@ export default async function AsistenciasPage({ searchParams }: Params) {
     select: { id: true, numeroEmpleado: true, nombreCompleto: true },
     orderBy: { nombreCompleto: 'asc' },
   });
-  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  const hoy = DateTime.now().setZone(ZONA).toISODate() ?? '';
   const paginas = Math.max(1, Math.ceil(resultado.total / resultado.tamano));
 
   return (
@@ -63,11 +65,11 @@ export default async function AsistenciasPage({ searchParams }: Params) {
           <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <div className="space-y-1">
               <label htmlFor="fechaInicio" className="text-xs font-medium">Desde</label>
-              <Input id="fechaInicio" name="fechaInicio" type="date" defaultValue={valor(p, 'fechaInicio')} />
+              <FechaInput id="fechaInicio" name="fechaInicio" value={valor(p, 'fechaInicio')} />
             </div>
             <div className="space-y-1">
               <label htmlFor="fechaFin" className="text-xs font-medium">Hasta</label>
-              <Input id="fechaFin" name="fechaFin" type="date" defaultValue={valor(p, 'fechaFin')} />
+              <FechaInput id="fechaFin" name="fechaFin" value={valor(p, 'fechaFin')} />
             </div>
             <div className="space-y-1">
               <label htmlFor="empleadoId" className="text-xs font-medium">Empleado</label>

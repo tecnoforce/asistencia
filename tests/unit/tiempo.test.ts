@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   aMinutos,
+  controlAFecha,
   dentroDeVentana,
   esDiaHabil,
   esRetardo,
+  fechaAControl,
   fechaDeBD,
+  formatearEntradaFecha,
   formatearFechaMX,
+  formatearFechaVisible,
   formatearHoraMX,
   minutosDeRetardo,
 } from '@/lib/tiempo';
@@ -44,5 +48,23 @@ describe('utilería de tiempo', () => {
     expect(formatearFechaMX(fecha)).toBe('05/01/2024');
     expect(fechaDeBD(fecha)).toBe('2024-01-05');
     expect(formatearHoraMX(new Date('1970-01-01T14:07:03.000Z'))).toBe('14:07:03');
+  });
+
+  it('convierte entre el control dd/mm/aaaa y el ISO de la API', () => {
+    expect(fechaAControl('2024-01-05')).toBe('05/01/2024');
+    expect(fechaAControl('')).toBe('');
+    expect(controlAFecha('05/01/2024')).toBe('2024-01-05');
+    expect(controlAFecha('31/02/2024')).toBeNull();
+    expect(controlAFecha('2024-01-05')).toBeNull();
+  });
+
+  it('autoformatea la captura mientras se escribe', () => {
+    expect(formatearEntradaFecha('05012024')).toBe('05/01/2024');
+    expect(formatearEntradaFecha('05012')).toBe('05/01/2');
+  });
+
+  it('muestra timestamps en dd/mm/aaaa de zona México', () => {
+    expect(formatearFechaVisible('2024-01-05T05:00:00.000Z')).toBe('04/01/2024');
+    expect(formatearFechaVisible(new Date('2024-01-05T05:00:00.000Z'))).toBe('04/01/2024');
   });
 });

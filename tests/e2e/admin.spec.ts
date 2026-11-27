@@ -37,7 +37,7 @@ test('login, importación de Excel y empleados visibles', async ({ page }) => {
   await page.goto('/admin/login');
   await esperarHidratacion(page);
   await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
-  await page.getByLabel('Contraseña').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+  await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 
@@ -61,15 +61,17 @@ test('reporte R1 por rango y descarga de Excel', async ({ page }) => {
   await page.goto('/admin/login');
   await esperarHidratacion(page);
   await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
-  await page.getByLabel('Contraseña').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+  await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 
   await page.goto('/admin/reportes');
   await esperarHidratacion(page);
-  const hoy = DateTime.now().setZone('America/Mexico_City').toISODate()!;
+  const hoy = DateTime.now().setZone('America/Mexico_City').toFormat('dd/MM/yyyy');
   await page.locator('#fecha-inicio').fill(hoy);
   await page.locator('#fecha-fin').fill(hoy);
+  await expect(page.locator('#fecha-inicio')).toHaveValue(hoy);
+  await expect(page.locator('#fecha-fin')).toHaveValue(hoy);
   await page.getByRole('button', { name: 'Generar' }).click();
   await expect(page.getByRole('heading', { name: 'asistencias_por_rango' })).toBeVisible();
 

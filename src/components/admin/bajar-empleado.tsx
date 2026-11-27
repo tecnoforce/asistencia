@@ -2,16 +2,22 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { DateTime } from 'luxon';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { FechaInput } from '@/components/ui/fecha-input';
+import { ZONA } from '@/lib/tiempo';
 
 export function BajarEmpleado({ id, estatus }: { id: number; estatus: string }) {
   const router = useRouter();
-  const [fecha, setFecha] = useState(new Date().toISOString().substring(0, 10));
+  const [fecha, setFecha] = useState(() => DateTime.now().setZone(ZONA).toISODate() ?? '');
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function cambiar() {
+    if (estatus === 'ACTIVO' && !fecha) {
+      setError('Captura la fecha en formato dd/mm/aaaa.');
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -40,7 +46,7 @@ export function BajarEmpleado({ id, estatus }: { id: number; estatus: string }) 
           <label htmlFor="fecha-baja" className="block text-sm font-medium">
             Fecha de baja
           </label>
-          <Input id="fecha-baja" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+          <FechaInput id="fecha-baja" value={fecha} onChange={setFecha} />
         </div>
       )}
       <Button type="button" variant={estatus === 'ACTIVO' ? 'danger' : 'primary'} onClick={cambiar} disabled={cargando}>

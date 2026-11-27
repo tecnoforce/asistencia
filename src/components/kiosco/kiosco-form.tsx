@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { mensajeKiosco } from '@/lib/mensajes';
 import type { EmpleadoPublico } from '@/lib/servicios/asistencia';
+import { fechaAControl } from '@/lib/tiempo';
 import { EstadoResultado } from './estado-resultado';
 import { NumeroEmpleadoInput } from './numero-input';
 import { TarjetaConfirmacion } from './tarjeta-confirmacion';
@@ -161,7 +162,7 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
         <EstadoResultado
           exito
           titulo="Asistencia registrada"
-          detalle={`${resultado.nombreCompleto} · ${resultado.fecha} · ${resultado.hora}`}
+          detalle={`${resultado.nombreCompleto} · ${fechaAControl(resultado.fecha)} · ${resultado.hora}`}
           onNuevo={reiniciar}
         />
       )}

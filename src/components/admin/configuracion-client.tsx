@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
+import { fechaAControl } from '@/lib/tiempo';
 
 interface Config {
   horaEntrada: string;
@@ -70,6 +72,10 @@ export function ConfiguracionClient({
   async function agregarDia(evento: React.FormEvent) {
     evento.preventDefault();
     setError(null);
+    if (!fecha) {
+      setError('Captura la fecha en formato dd/mm/aaaa.');
+      return;
+    }
     const respuesta = await fetch('/api/admin/dias-inhabiles', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -138,7 +144,7 @@ export function ConfiguracionClient({
         <form onSubmit={agregarDia} className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <label htmlFor="dia-fecha" className="text-xs font-medium">Fecha</label>
-            <Input id="dia-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
+            <FechaInput id="dia-fecha" value={fecha} onChange={setFecha} required />
           </div>
           <div className="space-y-1">
             <label htmlFor="dia-descripcion" className="text-xs font-medium">Descripción</label>
@@ -152,7 +158,7 @@ export function ConfiguracionClient({
           ) : (
             dias.map((d) => (
               <li key={d.id} className="flex items-center justify-between border-b border-border py-2 text-sm last:border-0">
-                <span><strong className="tabular-nums">{d.fecha}</strong> · {d.descripcion}</span>
+                <span><strong className="tabular-nums">{fechaAControl(d.fecha)}</strong> · {d.descripcion}</span>
                 <Button type="button" size="sm" variant="ghost" onClick={() => eliminarDia(d.id)}>Eliminar</Button>
               </li>
             ))

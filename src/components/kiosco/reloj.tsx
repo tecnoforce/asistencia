@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react';
 
 const formateadorFecha = new Intl.DateTimeFormat('es-MX', {
   timeZone: 'America/Mexico_City',
-  weekday: 'long',
   day: '2-digit',
-  month: 'long',
+  month: '2-digit',
   year: 'numeric',
 });
 const formateadorHora = new Intl.DateTimeFormat('es-MX', {
@@ -32,7 +31,7 @@ export function RelojEnVivo() {
 
   return (
     <div className="text-center text-xs text-foreground/70 sm:text-sm" aria-live="off">
-      <p className="hidden capitalize sm:block">{texto?.fecha ?? 'Cargando fecha...'}</p>
+      <p className="tabular-nums">{texto?.fecha ?? 'Cargando fecha...'}</p>
       <p className="text-lg font-semibold tabular-nums text-foreground sm:text-2xl" suppressHydrationWarning>
         {texto?.hora ?? '--:--:--'}
       </p>

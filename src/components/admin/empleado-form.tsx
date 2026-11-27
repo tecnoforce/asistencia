@@ -3,10 +3,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
+import { fechaDeBD } from '@/lib/tiempo';
 
 const esquema = z.object({
   numeroEmpleado: z.string().regex(/^\d{1,10}$/, 'Solo números, máximo 10 dígitos.'),
@@ -16,7 +18,10 @@ const esquema = z.object({
   estado: z.string().optional(),
   municipio: z.string().optional(),
   cuadrante: z.string().optional(),
-  fechaContratacion: z.string().optional(),
+  fechaContratacion: z
+    .string()
+    .optional()
+    .refine((valor) => !valor || /^\d{4}-\d{2}-\d{2}$/.test(valor), 'Fecha inválida. Usa dd/mm/aaaa.'),
   telefono: z.string().optional(),
   telefonoEmergencia: z.string().optional(),
   correo: z.string().optional(),
@@ -30,7 +35,7 @@ const esquema = z.object({
 
 type Valores = z.infer<typeof esquema>;
 
-const CAMPOS: [keyof Valores, string, boolean?][] = [
+const CAMPOS: [keyof Valores, string][] = [
   ['numeroEmpleado', 'Número de empleado'],
   ['nombreCompleto', 'Nombre completo'],
   ['puesto', 'Puesto'],
@@ -60,16 +65,20 @@ export function EmpleadoForm({ empleado, id }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const valoresIniciales = Object.fromEntries(
-    CAMPOS.map(([campo]) => [
-      campo,
-      empleado?.[campo] === null || empleado?.[campo] === undefined
-        ? ''
-        : String(empleado[campo]).substring(0, 10),
-    ]),
+    CAMPOS.map(([campo]) => {
+      const bruto = empleado?.[campo];
+      if (bruto === null || bruto === undefined) return [campo, ''];
+      if (campo === 'fechaContratacion') {
+        const valorFecha: unknown = bruto;
+        return [campo, valorFecha instanceof Date ? fechaDeBD(valorFecha) : String(bruto).substring(0, 10)];
+      }
+      return [campo, String(bruto).substring(0, 10)];
+    }),
   ) as Valores;
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm<Valores>({ resolver: zodResolver(esquema), defaultValues: valoresIniciales });
@@ -102,17 +111,33 @@ export function EmpleadoForm({ empleado, id }: Props) {
   return (
     <form onSubmit={handleSubmit(guardar)} className="space-y-5" noValidate>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {CAMPOS.map(([campo, etiqueta, datoFecha]) => (
+        {CAMPOS.map(([campo, etiqueta]) => (
           <div key={campo} className="space-y-1">
             <label htmlFor={campo} className="block text-sm font-medium">
               {etiqueta}
             </label>
-            <Input
-              id={campo}
-              type={datoFecha || campo === 'fechaContratacion' ? 'date' : 'text'}
-              {...register(campo)}
-              aria-invalid={Boolean(errors[campo])}
-            />
+            {campo === 'fechaContratacion' ? (
+              <Controller
+                control={control}
+                name={campo}
+                render={({ field }) => (
+                  <FechaInput
+                    id={campo}
+                    value={String(field.value ?? '')}
+                    onChange={field.onChange}
+                    ref={field.ref}
+                    aria-invalid={Boolean(errors[campo])}
+                  />
+                )}
+              />
+            ) : (
+              <Input
+                id={campo}
+                type="text"
+                {...register(campo)}
+                aria-invalid={Boolean(errors[campo])}
+              />
+            )}
             {errors[campo] && (
               <p role="alert" className="text-xs font-medium text-danger">
                 {errors[campo]?.message}

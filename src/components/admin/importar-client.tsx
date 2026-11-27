@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { formatearFechaVisible } from '@/lib/tiempo';
 import { TablaGenerica } from './tabla-generica';
 
 interface Resumen {
@@ -254,7 +255,7 @@ export function ImportarClient({ historial }: { historial: Historial }) {
           <TablaGenerica
             encabezados={['Fecha', 'Archivo', 'Hoja', 'Estado', 'Filas', 'Nuevos', 'Insertados']}
             filas={historial.datos.map((i) => [
-              new Date(i.createdAt).toLocaleDateString('es-MX'),
+              formatearFechaVisible(i.createdAt),
               i.nombreArchivo,
               i.hoja,
               i.estado,

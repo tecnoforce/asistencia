@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 
 interface Props {
@@ -23,6 +24,10 @@ export function IncidenciaForm({ empleados, id, inicial }: Props) {
 
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
+    if (!fechaInicio || !fechaFin) {
+      setError('Captura las fechas en formato dd/mm/aaaa.');
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -67,11 +72,11 @@ export function IncidenciaForm({ empleados, id, inicial }: Props) {
       </div>
       <div className="space-y-1">
         <label htmlFor="inc-inicio" className="text-xs font-medium">Inicio</label>
-        <Input id="inc-inicio" type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} required />
+        <FechaInput id="inc-inicio" value={fechaInicio} onChange={setFechaInicio} required />
       </div>
       <div className="space-y-1">
         <label htmlFor="inc-fin" className="text-xs font-medium">Fin</label>
-        <Input id="inc-fin" type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} required />
+        <FechaInput id="inc-fin" value={fechaFin} onChange={setFechaFin} required />
       </div>
       <div className="space-y-1">
         <label htmlFor="inc-nota" className="text-xs font-medium">Nota</label>

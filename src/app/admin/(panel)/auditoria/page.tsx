@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { prisma } from '@/lib/db';
 import { paginacion } from '@/lib/http';
-import { formatearFechaMX, formatearHoraMX } from '@/lib/tiempo';
+import { formatearFechaVisible, formatearHoraMX } from '@/lib/tiempo';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +59,7 @@ export default async function AuditoriaPage({
             ) : (
               registros.map((r) => (
                 <tr key={r.id} className="border-t border-border align-top">
-                  <td className="whitespace-nowrap px-3 py-2">{formatearFechaMX(r.createdAt)}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{formatearFechaVisible(r.createdAt)}</td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatearHoraMX(r.createdAt)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{r.accion}</td>
                   <td className="px-3 py-2">{r.entidad ? `${r.entidad} ${r.entidadId ?? ''}` : '—'}</td>

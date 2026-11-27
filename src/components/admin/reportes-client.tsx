@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { DateTime } from 'luxon';
 import { Button } from '@/components/ui/button';
+import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
+import { ZONA } from '@/lib/tiempo';
 import { TablaGenerica } from './tabla-generica';
 
 const REPORTES = [
@@ -22,7 +25,7 @@ interface Reporte {
 }
 
 export function ReportesClient({ empleados }: { empleados: { id: number; numeroEmpleado: string; nombreCompleto: string }[] }) {
-  const hoy = new Date().toLocaleDateString('en-CA');
+  const hoy = DateTime.now().setZone(ZONA).toISODate() ?? '';
   const [tipo, setTipo] = useState<string>('r1');
   const [fechaInicio, setFechaInicio] = useState(hoy);
   const [fechaFin, setFechaFin] = useState(hoy);
@@ -48,6 +51,10 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
   }
 
   async function consultar() {
+    if (!fechaInicio || !fechaFin) {
+      setError('Captura ambas fechas en formato dd/mm/aaaa.');
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -74,11 +81,11 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
           </div>
           <div className="space-y-1">
             <label htmlFor="fecha-inicio" className="text-xs font-medium">Desde</label>
-            <Input id="fecha-inicio" type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
+            <FechaInput id="fecha-inicio" value={fechaInicio} onChange={setFechaInicio} />
           </div>
           <div className="space-y-1">
             <label htmlFor="fecha-fin" className="text-xs font-medium">Hasta</label>
-            <Input id="fecha-fin" type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
+            <FechaInput id="fecha-fin" value={fechaFin} onChange={setFechaFin} />
           </div>
           <div className="space-y-1">
             <label htmlFor="empleado-reporte" className="text-xs font-medium">Empleado</label>
