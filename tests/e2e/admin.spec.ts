@@ -127,3 +127,81 @@ test('registro manual busca empleado por número y por nombre', async ({ page })
     await prisma.empleado.deleteMany({ where: { numeroEmpleado: numero } });
   }
 });
+
+test('reportes resaltan retardos en naranja y faltas en rojo', async ({ page }) => {
+  const zona = 'America/Mexico_City';
+  const hoyISO = DateTime.now().setZone(zona).toISODate()!;
+  let laborable = DateTime.now().setZone(zona).minus({ days: 1 });
+  while (laborable.weekday > 5) laborable = laborable.minus({ days: 1 });
+  const laborableISO = laborable.toISODate()!;
+
+  const numeroRetardo = '920001';
+  const numeroFalta = '920002';
+  const numeros = [numeroRetardo, numeroFalta];
+
+  await prisma.asistencia.deleteMany({ where: { empleado: { numeroEmpleado: { in: numeros } } } });
+  await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  const empleadoRetardo = await prisma.empleado.create({
+    data: { numeroEmpleado: numeroRetardo, nombreCompleto: 'RETARDO COLOR PRUEBA' },
+  });
+  await prisma.empleado.create({
+    data: { numeroEmpleado: numeroFalta, nombreCompleto: 'FALTA COLOR PRUEBA' },
+  });
+  const horaRetardo = new Date('1970-01-01T23:59:00.000Z');
+  await prisma.asistencia.create({
+    data: { empleadoId: empleadoRetardo.id, fecha: new Date(`${hoyISO}T00:00:00.000Z`), hora: horaRetardo },
+  });
+  await prisma.asistencia.create({
+    data: { empleadoId: empleadoRetardo.id, fecha: new Date(`${laborableISO}T00:00:00.000Z`), hora: horaRetardo },
+  });
+
+  try {
+    await page.goto('/admin/login');
+    await esperarHidratacion(page);
+    await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
+    await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await page.goto('/admin/reportes');
+    await esperarHidratacion(page);
+
+    const visible = (iso: string) => DateTime.fromISO(iso, { zone: zona }).toFormat('dd/MM/yyyy');
+
+    // R7: la fila del empleado con retardo va en naranja y la del que falta en rojo.
+    await page.locator('#fecha-inicio').fill(visible(hoyISO));
+    await page.locator('#fecha-fin').fill(visible(hoyISO));
+    await page.locator('#tipo-reporte').selectOption('r7');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'asistencia_del_dia' })).toBeVisible();
+    await expect(page.locator('tbody tr').filter({ hasText: numeroRetardo })).toHaveAttribute('data-estado', 'retardo');
+    await expect(page.locator('tbody tr').filter({ hasText: numeroFalta })).toHaveAttribute('data-estado', 'falta');
+
+    // R4 y R3: todos los renglones son retardos / faltas respectivamente.
+    await page.locator('#fecha-inicio').fill(visible(laborableISO));
+    await page.locator('#fecha-fin').fill(visible(laborableISO));
+
+    await page.locator('#tipo-reporte').selectOption('r4');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'retardos_por_rango' })).toBeVisible();
+    await expect(page.locator('tbody tr').filter({ hasText: numeroRetardo })).toHaveAttribute('data-estado', 'retardo');
+
+    await page.locator('#tipo-reporte').selectOption('r3');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'faltas_por_rango' })).toBeVisible();
+    await expect(page.locator('tbody tr').filter({ hasText: numeroFalta })).toHaveAttribute('data-estado', 'falta');
+
+    // R5: solo la celda del día se resalta; la fila permanece normal.
+    await page.locator('#tipo-reporte').selectOption('r5');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'matriz_asistencia' })).toBeVisible();
+    const filaRetardo = page.locator('tbody tr').filter({ hasText: numeroRetardo });
+    const filaFalta = page.locator('tbody tr').filter({ hasText: numeroFalta });
+    await expect(filaRetardo).toHaveAttribute('data-estado', 'normal');
+    await expect(filaRetardo.locator('td[data-estado="retardo"]').first()).toBeVisible();
+    await expect(filaFalta.locator('td[data-estado="falta"]').first()).toBeVisible();
+  } finally {
+    await prisma.asistencia.deleteMany({ where: { empleado: { numeroEmpleado: { in: numeros } } } });
+    await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  }
+});

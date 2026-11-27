@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 import type { Celda } from '../excel/exportar';
 import { AppError } from '../errores';
+import type { EstadoCeldaReporte, EstadoReporte } from '../tipos-reporte';
 import { obtenerConfiguracion } from '../config';
 import { prisma } from '../db';
 import {
@@ -26,6 +27,10 @@ export interface ResultadoReporte {
   nombre: string;
   encabezados: string[];
   filas: Celda[][];
+  /** Paralelo a `filas`: permite resaltar retardos y faltas sin alterar los datos exportables. */
+  estados?: EstadoReporte[];
+  /** Paralelo a `filas[c]`: usado por la matriz R5 para resaltar celdas `R`/`F`. */
+  celdas?: EstadoCeldaReporte[][];
 }
 
 function validarRango(filtros: FiltrosReporte) {
@@ -121,6 +126,7 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
           a.origen,
           esRetardo(a.hora, config) ? 'Retardo' : 'A tiempo',
         ]),
+        estados: registros.map((a): EstadoReporte => (esRetardo(a.hora, config) ? 'retardo' : 'normal')),
       };
     }
     case 'r2': {
@@ -151,16 +157,19 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
           const porcentaje = habitiles ? Math.round((a.asistencias / habitiles) * 100) : 0;
           return [e.numeroEmpleado, e.nombreCompleto, habitiles, a.asistencias, a.retardos, faltasPorEmpleado.get(e.id) ?? 0, `${porcentaje}%`];
         }),
+        estados: empleados.map((): EstadoReporte => 'normal'),
       };
     }
     case 'r3': {
       const faltas = await faltasEnRango(filtros);
+      const filas = faltas
+        .filter((f) => (ids.length ? ids.includes(f.id) : true))
+        .map((f) => [f.numero_empleado, f.nombre_completo, formatearFechaMX(f.fecha)]);
       return {
         nombre: 'faltas_por_rango',
         encabezados: ['Número', 'Nombre', 'Fecha'],
-        filas: faltas
-          .filter((f) => (ids.length ? ids.includes(f.id) : true))
-          .map((f) => [f.numero_empleado, f.nombre_completo, formatearFechaMX(f.fecha)]),
+        filas,
+        estados: filas.map((): EstadoReporte => 'falta'),
       };
     }
     case 'r4': {
@@ -169,18 +178,18 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         include: { empleado: true },
         orderBy: [{ fecha: 'asc' }],
       });
+      const retardos = registros.filter((a) => esRetardo(a.hora, config));
       return {
         nombre: 'retardos_por_rango',
         encabezados: ['Número', 'Nombre', 'Fecha', 'Hora', 'Minutos de retardo'],
-        filas: registros
-          .filter((a) => esRetardo(a.hora, config))
-          .map((a) => [
-            a.empleado.numeroEmpleado,
-            a.empleado.nombreCompleto,
-            formatearFechaMX(a.fecha),
-            formatearHoraMX(a.hora),
-            minutosDeRetardo(a.hora, config),
-          ]),
+        filas: retardos.map((a) => [
+          a.empleado.numeroEmpleado,
+          a.empleado.nombreCompleto,
+          formatearFechaMX(a.fecha),
+          formatearHoraMX(a.hora),
+          minutosDeRetardo(a.hora, config),
+        ]),
+        estados: retardos.map((): EstadoReporte => 'retardo'),
       };
     }
     case 'r5': {
@@ -200,22 +209,32 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
       ]);
       const asistenciaPorDia = new Map(asistencias.map((a) => [`${a.empleadoId}-${fechaDeBD(a.fecha)}`, a]));
       const dias = fechasEntre(filtros.fechaInicio, filtros.fechaFin);
+      const filas: Celda[][] = empleados.map((e) => [
+        e.numeroEmpleado,
+        e.nombreCompleto,
+        ...dias.map((d) => {
+          if (!esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)) return '—';
+          const asistencia = asistenciaPorDia.get(`${e.id}-${d}`);
+          if (asistencia) return esRetardo(asistencia.hora, config) ? 'R' : '✔';
+          const justificado = incidencias.some(
+            (i) => i.empleadoId === e.id && d >= fechaDeBD(i.fechaInicio) && d <= fechaDeBD(i.fechaFin),
+          );
+          return justificado ? 'J' : 'F';
+        }),
+      ]);
+      const celdas: EstadoCeldaReporte[][] = filas.map((fila) =>
+        fila.map((valor, indice): EstadoCeldaReporte => {
+          if (indice < 2) return 'normal';
+          if (valor === 'R') return 'retardo';
+          if (valor === 'F') return 'falta';
+          return 'normal';
+        }),
+      );
       return {
         nombre: 'matriz_asistencia',
         encabezados: ['Número', 'Nombre', ...dias.map((d) => formatearFechaMX(d))],
-        filas: empleados.map((e) => [
-          e.numeroEmpleado,
-          e.nombreCompleto,
-          ...dias.map((d) => {
-            if (!esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)) return '—';
-            const asistencia = asistenciaPorDia.get(`${e.id}-${d}`);
-            if (asistencia) return esRetardo(asistencia.hora, config) ? 'R' : '✔';
-            const justificado = incidencias.some(
-              (i) => i.empleadoId === e.id && d >= fechaDeBD(i.fechaInicio) && d <= fechaDeBD(i.fechaFin),
-            );
-            return justificado ? 'J' : 'F';
-          }),
-        ]),
+        filas,
+        celdas,
       };
     }
     case 'r6': {
@@ -234,16 +253,18 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         if (esRetardo(a.hora, config)) actual.retardos += 1;
         grupos.set(clave, actual);
       }
+      const filas: Celda[][] = [...grupos.entries()].map(([clave, datos]) => {
+        const [cuadrante, puesto] = clave.split('|');
+        const empleadosDelGrupo = empleados.filter(
+          (e) => String(e.cuadrante ?? 'Sin cuadrante') === cuadrante && (e.puesto ?? 'Sin puesto') === puesto,
+        ).length;
+        return [cuadrante, puesto, empleadosDelGrupo, habitiles, datos.total, datos.retardos, `${habitiles ? Math.round((datos.total / (habitiles * Math.max(1, empleadosDelGrupo))) * 100) : 0}%`];
+      });
       return {
         nombre: 'asistencia_por_cuadrante',
         encabezados: ['Cuadrante', 'Puesto', 'Empleados', 'Días hábiles', 'Asistencias', 'Retardos', '% asistencia'],
-        filas: [...grupos.entries()].map(([clave, datos]) => {
-          const [cuadrante, puesto] = clave.split('|');
-          const empleadosDelGrupo = empleados.filter(
-            (e) => String(e.cuadrante ?? 'Sin cuadrante') === cuadrante && (e.puesto ?? 'Sin puesto') === puesto,
-          ).length;
-          return [cuadrante, puesto, empleadosDelGrupo, habitiles, datos.total, datos.retardos, `${habitiles ? Math.round((datos.total / (habitiles * Math.max(1, empleadosDelGrupo))) * 100) : 0}%`];
-        }),
+        filas,
+        estados: filas.map((): EstadoReporte => 'normal'),
       };
     }
     case 'r7': {
@@ -260,6 +281,11 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         filas: empleados.map((e) => {
           const a = registrados.get(e.id);
           return [e.numeroEmpleado, e.nombreCompleto, e.cuadrante ?? '', a ? (esRetardo(a.hora, config) ? 'Retardo' : 'A tiempo') : 'Falta', a ? formatearHoraMX(a.hora) : '—'];
+        }),
+        estados: empleados.map((e): EstadoReporte => {
+          const a = registrados.get(e.id);
+          if (!a) return 'falta';
+          return esRetardo(a.hora, config) ? 'retardo' : 'normal';
         }),
       };
     }

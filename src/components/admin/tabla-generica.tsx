@@ -1,6 +1,8 @@
 'use client';
 
 import { ContenedorTabla } from './tabla-scroll';
+import { cn } from '@/lib/utils';
+import type { EstadoCeldaReporte, EstadoReporte } from '@/lib/tipos-reporte';
 import {
   flexRender,
   getCoreRowModel,
@@ -11,10 +13,30 @@ import {
 interface Props {
   encabezados: string[];
   filas: (string | number)[][];
+  estados?: EstadoReporte[];
+  celdas?: EstadoCeldaReporte[][];
   vacio?: string;
 }
 
-export function TablaGenerica({ encabezados, filas, vacio = 'No hay registros.' }: Props) {
+const CLASES_FILA: Record<EstadoReporte, string> = {
+  normal: '',
+  retardo: 'bg-warning/15 text-warning',
+  falta: 'bg-danger/10 text-danger',
+};
+
+const CLASES_CELDA: Record<EstadoCeldaReporte, string> = {
+  normal: '',
+  retardo: 'bg-warning/15 text-warning',
+  falta: 'bg-danger/10 text-danger',
+};
+
+export function TablaGenerica({
+  encabezados,
+  filas,
+  estados,
+  celdas,
+  vacio = 'No hay registros.',
+}: Props) {
   const columnas: ColumnDef<(string | number)[]>[] = encabezados.map((encabezado, indice) => ({
     id: `col-${indice}`,
     header: encabezado,
@@ -48,15 +70,29 @@ export function TablaGenerica({ encabezados, filas, vacio = 'No hay registros.' 
               </td>
             </tr>
           ) : (
-            tabla.getRowModel().rows.map((fila) => (
-              <tr key={fila.id} className="border-t border-border">
-                {fila.getVisibleCells().map((celda) => (
-                  <td key={celda.id} className="whitespace-nowrap px-3 py-2">
-                    {flexRender(celda.column.columnDef.cell, celda.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))
+            tabla.getRowModel().rows.map((fila) => {
+              const estado = estados?.[fila.index] ?? 'normal';
+              return (
+                <tr
+                  key={fila.id}
+                  data-estado={estado}
+                  className={cn('border-t border-border', CLASES_FILA[estado])}
+                >
+                  {fila.getVisibleCells().map((celda, indiceCelda) => {
+                    const estadoCelda = celdas?.[fila.index]?.[indiceCelda] ?? 'normal';
+                    return (
+                      <td
+                        key={celda.id}
+                        data-estado={estadoCelda}
+                        className={cn('whitespace-nowrap px-3 py-2', CLASES_CELDA[estadoCelda])}
+                      >
+                        {flexRender(celda.column.columnDef.cell, celda.getContext())}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>
