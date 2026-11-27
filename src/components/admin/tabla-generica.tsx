@@ -19,8 +19,8 @@ interface Props {
 
 const CLASES_ESTATUS: Record<EstadoReporte, string> = {
   normal: '',
-  retardo: 'bg-warning/15 text-warning',
-  falta: 'bg-danger/10 text-danger',
+  retardo: 'text-warning',
+  falta: 'text-danger',
 };
 
 export function TablaGenerica({

@@ -177,10 +177,14 @@ test('reportes resaltan solo la columna Estatus con retardos y faltas', async ({
     await expect(page.getByRole('heading', { name: 'asistencia_del_dia' })).toBeVisible();
     const filaRetardo = page.locator('tbody tr').filter({ hasText: numeroRetardo });
     await expect(filaRetardo.locator('td[data-estado="retardo"]')).toHaveText('Retardo');
+    await expect(filaRetardo.locator('td[data-estado="retardo"]')).toHaveClass(/text-warning/);
+    await expect(filaRetardo.locator('td[data-estado="retardo"]')).not.toHaveClass(/bg-/);
     await expect(filaRetardo.locator('td[data-estado]')).toHaveCount(1);
     await expect(filaRetardo.locator('td:not([data-estado])')).toHaveCount(4);
     const filaFalta = page.locator('tbody tr').filter({ hasText: numeroFalta });
     await expect(filaFalta.locator('td[data-estado="falta"]')).toHaveText('Falta');
+    await expect(filaFalta.locator('td[data-estado="falta"]')).toHaveClass(/text-danger/);
+    await expect(filaFalta.locator('td[data-estado="falta"]')).not.toHaveClass(/bg-/);
     await expect(filaFalta.locator('td[data-estado]')).toHaveCount(1);
 
     // R1: idem, únicamente la columna Estatus.
