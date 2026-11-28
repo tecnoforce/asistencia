@@ -214,3 +214,135 @@ test('reportes resaltan solo la columna Estatus con retardos y faltas', async ({
     await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
   }
 });
+
+test('las columnas ordenan ascendente, descendente y restauran el orden original', async ({ page }) => {
+  const zona = 'America/Mexico_City';
+  const hoyISO = DateTime.now().setZone(zona).toISODate()!;
+  let laborable = DateTime.now().setZone(zona).minus({ days: 1 });
+  while (laborable.weekday > 5) laborable = laborable.minus({ days: 1 });
+  const laborableISO = laborable.toISODate()!;
+  const visible = (iso: string) => DateTime.fromISO(iso, { zone: zona }).toFormat('dd/MM/yyyy');
+
+  const prefijo = test.info().project.name === 'mobile-chromium' ? '942' : '941';
+  const numeroRetardo = `${prefijo}001`;
+  const numeroPuntual = `${prefijo}002`;
+  const numeroFalta = `${prefijo}003`;
+  const numeros = [numeroRetardo, numeroPuntual, numeroFalta];
+
+  await prisma.asistencia.deleteMany({ where: { empleado: { numeroEmpleado: { in: numeros } } } });
+  await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  const [empleadoRetardo, empleadoPuntual] = await Promise.all([
+    prisma.empleado.create({
+      data: { numeroEmpleado: numeroRetardo, nombreCompleto: 'ZZZ ORDEN PRUEBA' },
+    }),
+    prisma.empleado.create({
+      data: { numeroEmpleado: numeroPuntual, nombreCompleto: 'AAA ORDEN PRUEBA' },
+    }),
+  ]);
+  await prisma.empleado.create({
+    data: { numeroEmpleado: numeroFalta, nombreCompleto: 'MMM ORDEN PRUEBA' },
+  });
+  await prisma.asistencia.create({
+    data: {
+      empleadoId: empleadoRetardo.id,
+      fecha: new Date(`${hoyISO}T00:00:00.000Z`),
+      hora: new Date('1970-01-01T23:59:00.000Z'),
+    },
+  });
+  await prisma.asistencia.create({
+    data: {
+      empleadoId: empleadoPuntual.id,
+      fecha: new Date(`${hoyISO}T00:00:00.000Z`),
+      hora: new Date('1970-01-01T09:00:00.000Z'),
+    },
+  });
+  await prisma.asistencia.create({
+    data: {
+      empleadoId: empleadoPuntual.id,
+      fecha: new Date(`${laborableISO}T00:00:00.000Z`),
+      hora: new Date('1970-01-01T10:00:00.000Z'),
+    },
+  });
+
+  try {
+    await page.goto('/admin/login');
+    await esperarHidratacion(page);
+    await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
+    await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await page.goto('/admin/reportes');
+    await esperarHidratacion(page);
+    await page.locator('#fecha-inicio').fill(visible(hoyISO));
+    await page.locator('#fecha-fin').fill(visible(hoyISO));
+    await page.locator('#tipo-reporte').selectOption('r7');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'asistencia_del_dia' })).toBeVisible();
+
+    const posiciones = async () => {
+      const textos = await page.locator('tbody tr').allInnerTexts();
+      const indices = numeros.map((numero) => textos.findIndex((texto) => texto.includes(numero)));
+      const ordenados = [...indices].sort((a, b) => a - b);
+      return indices.map((indice) => ordenados.indexOf(indice));
+    };
+    const thNumero = page.locator('th[data-orden]').first();
+    const botonNumero = page.getByRole('button', { name: /Ordenar por Número/ });
+
+    // Orden original del reporte (por nombre): ZZZ, AAA, MMM.
+    expect(await posiciones()).toEqual([2, 0, 1]);
+
+    await botonNumero.click();
+    await expect(thNumero).toHaveAttribute('data-orden', 'asc');
+    await expect(thNumero).toHaveAttribute('aria-sort', 'ascending');
+    await expect.poll(posiciones).toEqual([0, 1, 2]);
+
+    await botonNumero.click();
+    await expect(thNumero).toHaveAttribute('data-orden', 'desc');
+    await expect(thNumero).toHaveAttribute('aria-sort', 'descending');
+    await expect.poll(posiciones).toEqual([2, 1, 0]);
+
+    // El color del Estatus sigue a su fila aunque el orden cambie.
+    await expect(
+      page.locator('tbody tr').filter({ hasText: numeroFalta }).locator('td[data-estado="falta"]'),
+    ).toHaveText('Falta');
+    await expect(
+      page.locator('tbody tr').filter({ hasText: numeroRetardo }).locator('td[data-estado="retardo"]'),
+    ).toHaveText('Retardo');
+
+    await botonNumero.click();
+    await expect(thNumero).toHaveAttribute('data-orden', 'none');
+    expect(await posiciones()).toEqual([2, 0, 1]);
+
+    // R1: el orden de Fecha es cronológico aunque el texto dd/mm/aaaa no lo sería.
+    await page.locator('#empleado-reporte').selectOption(String(empleadoPuntual.id));
+    await page.locator('#fecha-inicio').fill(visible(laborableISO));
+    await page.locator('#fecha-fin').fill(visible(hoyISO));
+    await page.locator('#tipo-reporte').selectOption('r1');
+    await page.getByRole('button', { name: 'Generar' }).click();
+    await expect(page.getByRole('heading', { name: 'asistencias_por_rango' })).toBeVisible();
+
+    const thFecha = page.locator('th[data-orden]').first();
+    await expect(thFecha).toHaveAttribute('data-orden', 'none');
+    await thFecha.getByRole('button').click();
+    await expect(thFecha).toHaveAttribute('aria-sort', 'ascending');
+    expect(await page.locator('tbody tr td:first-child').allInnerTexts()).toEqual([
+      visible(laborableISO),
+      visible(hoyISO),
+    ]);
+
+    await thFecha.getByRole('button').click();
+    await expect(thFecha).toHaveAttribute('aria-sort', 'descending');
+    expect(await page.locator('tbody tr td:first-child').allInnerTexts()).toEqual([
+      visible(hoyISO),
+      visible(laborableISO),
+    ]);
+
+    // El orden también está habilitado fuera de reportes.
+    await page.goto('/admin/empleados');
+    await expect(page.getByRole('button', { name: /Ordenar por Número/ }).first()).toBeVisible();
+  } finally {
+    await prisma.asistencia.deleteMany({ where: { empleado: { numeroEmpleado: { in: numeros } } } });
+    await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  }
+});

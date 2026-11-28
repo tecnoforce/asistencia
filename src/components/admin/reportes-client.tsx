@@ -130,6 +130,7 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
           </div>
           <p className="text-sm text-foreground/60">{reporte.filas.length} filas</p>
           <TablaGenerica
+            key={tipo}
             encabezados={reporte.encabezados}
             filas={reporte.filas}
             estados={reporte.estados}
