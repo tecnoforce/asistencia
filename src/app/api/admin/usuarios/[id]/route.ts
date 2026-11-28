@@ -30,6 +30,9 @@ export async function PUT(request: Request, { params }: Contexto) {
         ...(datos.rol ? { rol: datos.rol } : {}),
         ...(datos.activo !== undefined ? { activo: datos.activo } : {}),
         ...(datos.password ? { passwordHash: await hashContrasena(datos.password) } : {}),
+        ...(datos.rol || datos.activo !== undefined || datos.password
+          ? { tokenVersion: { increment: 1 } }
+          : {}),
       },
     });
     await registrarAuditoria({

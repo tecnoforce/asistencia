@@ -34,7 +34,11 @@ export default async function DashboardPage() {
       />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Tarjeta titulo="Empleados activos" valor={datos.activos} />
-        <Tarjeta titulo="Asistencias de hoy" valor={datos.asistenciasHoy} detalle={`${datos.porcentaje}% del total`} />
+        <Tarjeta
+          titulo="Asistencias de hoy"
+          valor={datos.asistenciasHoy}
+          detalle={datos.porcentaje === null ? 'No aplica (día no hábil)' : `${datos.porcentaje}% del total`}
+        />
         <Tarjeta titulo="Retardos de hoy" valor={datos.retardosHoy} />
         <Tarjeta titulo="Faltantes de hoy" valor={datos.faltantes.length} />
       </div>
@@ -71,7 +75,7 @@ export default async function DashboardPage() {
         <TablaGenerica
           encabezados={['Número', 'Nombre', 'Cuadrante']}
           filas={datos.faltantes.map((e) => [e.numeroEmpleado, e.nombreCompleto, e.cuadrante ?? '—'])}
-          vacio="Todos los empleados registraron asistencia."
+          vacio={datos.diaHabil ? 'Todos los empleados registraron asistencia.' : 'Hoy no es día hábil.'}
         />
       </section>
     </>

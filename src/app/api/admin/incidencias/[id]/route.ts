@@ -1,16 +1,9 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { registrarAuditoria } from '@/lib/auditoria';
 import { requerirRol } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { cuerpo, ipDeRequest, respuestaError, validarOrigin } from '@/lib/http';
-
-const esquema = z.object({
-  tipo: z.enum(['PERMISO', 'INCAPACIDAD', 'VACACIONES', 'COMISION', 'OTRO']),
-  fechaInicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  fechaFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  nota: z.string().max(300).optional().nullable(),
-});
+import { incidenciaEdicionSchema } from '@/lib/validacion';
 
 type Contexto = { params: Promise<{ id: string }> };
 
@@ -19,7 +12,7 @@ export async function PUT(request: Request, { params }: Contexto) {
     validarOrigin(request);
     const sesion = await requerirRol('ADMIN', 'RH');
     const { id } = await params;
-    const datos = await cuerpo(request, esquema);
+    const datos = await cuerpo(request, incidenciaEdicionSchema);
     const registro = await prisma.incidencia.update({
       where: { id: Number(id) },
       data: {

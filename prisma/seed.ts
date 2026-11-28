@@ -52,7 +52,7 @@ async function main() {
   });
 
   for (const empleado of EMPLEADOS) {
-    await prisma.empleado.upsert({
+    const registrado = await prisma.empleado.upsert({
       where: { numeroEmpleado: empleado.numeroEmpleado },
       create: {
         ...empleado,
@@ -62,6 +62,19 @@ async function main() {
       },
       update: {},
     });
+    const historial = await prisma.empleadoEstatusHistorial.count({
+      where: { empleadoId: registrado.id },
+    });
+    if (historial === 0) {
+      await prisma.empleadoEstatusHistorial.create({
+        data: {
+          empleadoId: registrado.id,
+          estatus: 'ACTIVO',
+          fechaDesde: registrado.fechaContratacion ?? new Date('2024-01-01T00:00:00.000Z'),
+          motivo: 'Seed inicial',
+        },
+      });
+    }
   }
   console.log('Seed completado: configuración, usuario ADMIN y 10 empleados ficticios.');
 }

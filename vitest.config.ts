@@ -10,6 +10,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: false,
+    // Las pruebas de integración comparten una sola base de datos; evitar ejecutarlas en paralelo.
+    fileParallelism: false,
     include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
     exclude: ['tests/e2e/**'],
     testTimeout: 30000,

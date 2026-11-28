@@ -25,6 +25,7 @@ enum RolAdmin {
 
 enum EstadoImportacion {
   SIMULADA
+  APLICANDO
   APLICADA
   CANCELADA
 }
@@ -62,14 +63,32 @@ model Empleado {
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  asistencias Asistencia[]
-  incidencias Incidencia[]
-  importacion Importacion? @relation(fields: [importacionId], references: [id])
+  asistencias     Asistencia[]
+  incidencias     Incidencia[]
+  importacion     Importacion? @relation(fields: [importacionId], references: [id])
+  estatusHistorial EmpleadoEstatusHistorial[]
 
   @@index([estatus])
   @@index([cuadrante])
   @@index([nombreCompleto])
   @@map("empleados")
+}
+
+model EmpleadoEstatusHistorial {
+  id          Int             @id @default(autoincrement())
+  empleadoId  Int             @map("empleado_id")
+  estatus     EstatusEmpleado
+  fechaDesde  DateTime        @map("fecha_desde") @db.Date
+  fechaHasta  DateTime?       @map("fecha_hasta") @db.Date
+  motivo      String?         @db.VarChar(300)
+  usuarioId   Int?            @map("usuario_id")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  empleado Empleado      @relation(fields: [empleadoId], references: [id], onDelete: Cascade)
+  usuario  UsuarioAdmin? @relation(fields: [usuarioId], references: [id])
+
+  @@index([empleadoId, fechaDesde, fechaHasta])
+  @@map("empleado_estatus_historial")
 }
 
 model Asistencia {
@@ -102,11 +121,13 @@ model UsuarioAdmin {
   intentosFallidos Int       @default(0) @map("intentos_fallidos")
   bloqueadoHasta   DateTime? @map("bloqueado_hasta") @db.Timestamptz(6)
   ultimoAcceso     DateTime? @map("ultimo_acceso") @db.Timestamptz(6)
+  tokenVersion     Int       @default(0) @map("token_version")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  asistencias  Asistencia[]
-  importaciones Importacion[]
-  auditoria    AuditLog[]
+  asistencias      Asistencia[]
+  importaciones    Importacion[]
+  auditoria        AuditLog[]
+  estatusHistorial EmpleadoEstatusHistorial[]
 
   @@map("usuarios_admin")
 }

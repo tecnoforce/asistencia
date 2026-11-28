@@ -5,11 +5,16 @@ const prisma = new PrismaClient();
 
 async function main() {
   const limite = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const resultado = await prisma.importacion.updateMany({
+  const expiradas = await prisma.importacion.updateMany({
     where: { estado: 'SIMULADA', createdAt: { lt: limite } },
     data: { estado: 'CANCELADA', filasJson: Prisma.JsonNull },
   });
-  console.log(`Simulaciones canceladas por expiración: ${resultado.count}`);
+  const atascadas = await prisma.importacion.updateMany({
+    where: { estado: 'APLICANDO', aplicadaEn: null, createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } },
+    data: { estado: 'CANCELADA' },
+  });
+  console.log(`Simulaciones canceladas por expiración: ${expiradas.count}`);
+  console.log(`Aplicaciones atascadas canceladas: ${atascadas.count}`);
 }
 
 main()

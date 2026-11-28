@@ -70,6 +70,7 @@ export async function POST(request: Request) {
       rol: usuario.rol,
       nombre: usuario.nombre,
       email: usuario.email,
+      version: usuario.tokenVersion,
     });
     await establecerCookieSesion(token);
     return NextResponse.json({ ok: true, rol: usuario.rol, nombre: usuario.nombre });

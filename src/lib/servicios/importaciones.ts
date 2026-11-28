@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { DateTime } from 'luxon';
 import { registrarAuditoria } from '../auditoria';
 import { prisma } from '../db';
 import { AppError } from '../errores';
@@ -100,80 +101,107 @@ export async function simularImportacion(
 }
 
 export async function aplicarImportacion(id: number, usuarioId: number, ip: string | null) {
-  const resultado = await prisma.$transaction(async (tx) => {
-    const importacion = await tx.importacion.findUnique({ where: { id } });
-    if (!importacion || importacion.estado !== 'SIMULADA') {
-      throw new AppError('IMPORTACION_NO_APLICABLE', 'La simulación no existe o ya fue aplicada.');
-    }
-    const filas = (importacion.filasJson ?? []) as unknown as FilaProcesada[];
-    const candidatos = filas.filter((f) => f.clasificacion === 'NUEVO' && f.datos.numeroEmpleado);
-    const numeros = candidatos.map((f) => f.datos.numeroEmpleado!);
-    const yaExistentes = await tx.empleado.findMany({
-      where: { numeroEmpleado: { in: numeros } },
-      select: { numeroEmpleado: true },
-    });
-    const conjunto = new Set(yaExistentes.map((e) => e.numeroEmpleado));
-    const datos = candidatos
-      .filter((f) => !conjunto.has(f.datos.numeroEmpleado!))
-      .map((f) => ({
-        numeroEmpleado: f.datos.numeroEmpleado!,
-        nombreCompleto: f.datos.nombreCompleto!,
-        puesto: f.datos.puesto,
-        direccionArea: f.datos.direccionArea,
-        estado: f.datos.estado,
-        municipio: f.datos.municipio,
-        cuadrante: f.datos.cuadrante,
-        fechaContratacion: aFecha(f.datos.fechaContratacion),
-        telefono: f.datos.telefono,
-        telefonoEmergencia: f.datos.telefonoEmergencia,
-        correo: f.datos.correo,
-        rfc: f.datos.rfc,
-        curp: f.datos.curp,
-        nss: f.datos.nss,
-        domicilio: f.datos.domicilio,
-        codigoPostal: f.datos.codigoPostal,
-        escolaridad: f.datos.escolaridad,
-        estatus: 'ACTIVO' as const,
-        importacionId: id,
-      }));
-
-    const creados = datos.length
-      ? await tx.empleado.createMany({ data: datos, skipDuplicates: true })
-      : { count: 0 };
-
-    await tx.importacion.update({
-      where: { id },
-      data: {
-        estado: 'APLICADA',
-        insertados: creados.count,
-        aplicadaEn: new Date(),
-        filasJson: Prisma.JsonNull,
-      },
-    });
-    await tx.auditLog.create({
-      data: {
-        usuarioId,
-        accion: 'IMPORTAR_EMPLEADOS',
-        entidad: 'IMPORTACION',
-        entidadId: String(id),
-        detalle: { insertados: creados.count, archivo: importacion.nombreArchivo } as Prisma.InputJsonValue,
-        ip,
-      },
-    });
-    return { insertados: creados.count, nuevos: importacion.nuevos };
+  // Reclamo atómico: solo una petición puede pasar de SIMULADA a APLICANDO.
+  const reclamada = await prisma.importacion.updateMany({
+    where: { id, estado: 'SIMULADA' },
+    data: { estado: 'APLICANDO' },
   });
-  return resultado;
+  if (reclamada.count !== 1) {
+    throw new AppError('IMPORTACION_NO_APLICABLE', 'La simulación ya fue aplicada o cancelada.');
+  }
+
+  try {
+    const resultado = await prisma.$transaction(async (tx) => {
+      const importacion = await tx.importacion.findUnique({ where: { id } });
+      if (!importacion || importacion.estado !== 'APLICANDO') {
+        throw new AppError('IMPORTACION_NO_APLICABLE', 'La simulación ya fue aplicada o cancelada.');
+      }
+      const filas = (importacion.filasJson ?? []) as unknown as FilaProcesada[];
+      const candidatos = filas.filter((f) => f.clasificacion === 'NUEVO' && f.datos.numeroEmpleado);
+      const numeros = candidatos.map((f) => f.datos.numeroEmpleado!);
+      const yaExistentes = await tx.empleado.findMany({
+        where: { numeroEmpleado: { in: numeros } },
+        select: { numeroEmpleado: true },
+      });
+      const conjunto = new Set(yaExistentes.map((e) => e.numeroEmpleado));
+      const datos = candidatos
+        .filter((f) => !conjunto.has(f.datos.numeroEmpleado!))
+        .map((f) => ({
+          numeroEmpleado: f.datos.numeroEmpleado!,
+          nombreCompleto: f.datos.nombreCompleto!,
+          puesto: f.datos.puesto,
+          direccionArea: f.datos.direccionArea,
+          estado: f.datos.estado,
+          municipio: f.datos.municipio,
+          cuadrante: f.datos.cuadrante,
+          fechaContratacion: aFecha(f.datos.fechaContratacion),
+          telefono: f.datos.telefono,
+          telefonoEmergencia: f.datos.telefonoEmergencia,
+          correo: f.datos.correo,
+          rfc: f.datos.rfc,
+          curp: f.datos.curp,
+          nss: f.datos.nss,
+          domicilio: f.datos.domicilio,
+          codigoPostal: f.datos.codigoPostal,
+          escolaridad: f.datos.escolaridad,
+          estatus: 'ACTIVO' as const,
+          importacionId: id,
+        }));
+
+      const creados = datos.length
+        ? await tx.empleado.createManyAndReturn({ data: datos, skipDuplicates: true })
+        : [];
+
+      if (creados.length) {
+        await tx.empleadoEstatusHistorial.createMany({
+          data: creados.map((empleado) => ({
+            empleadoId: empleado.id,
+            estatus: 'ACTIVO' as const,
+            fechaDesde: empleado.fechaContratacion ?? new Date(`${DateTime.now().setZone('America/Mexico_City').toISODate()}T00:00:00.000Z`),
+            motivo: 'Alta por importación',
+          })),
+        });
+      }
+
+      await tx.importacion.update({
+        where: { id },
+        data: {
+          estado: 'APLICADA',
+          insertados: creados.length,
+          aplicadaEn: new Date(),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          usuarioId,
+          accion: 'IMPORTAR_EMPLEADOS',
+          entidad: 'IMPORTACION',
+          entidadId: String(id),
+          detalle: { insertados: creados.length, archivo: importacion.nombreArchivo } as Prisma.InputJsonValue,
+          ip,
+        },
+      });
+      return { insertados: creados.length, nuevos: importacion.nuevos };
+    });
+    return resultado;
+  } catch (error) {
+    // Libera el reclamo solo si la importación sigue en APLICANDO.
+    await prisma.importacion.updateMany({
+      where: { id, estado: 'APLICANDO' },
+      data: { estado: 'SIMULADA' },
+    });
+    throw error;
+  }
 }
 
 export async function cancelarImportacion(id: number, usuarioId: number, ip: string | null) {
-  const importacion = await prisma.importacion.findUnique({ where: { id } });
-  if (!importacion || importacion.estado !== 'SIMULADA') {
+  const cancelada = await prisma.importacion.updateMany({
+    where: { id, estado: 'SIMULADA' },
+    data: { estado: 'CANCELADA' },
+  });
+  if (cancelada.count !== 1) {
     throw new AppError('IMPORTACION_NO_APLICABLE', 'La simulación no existe o ya fue cerrada.');
   }
-  await prisma.importacion.update({
-    where: { id },
-    data: { estado: 'CANCELADA', filasJson: Prisma.JsonNull },
-  });
   await registrarAuditoria({
     usuarioId,
     accion: 'CANCELAR_IMPORTACION',

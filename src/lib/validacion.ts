@@ -59,13 +59,35 @@ export const eliminacionSchema = z.object({
   motivo: z.string().trim().min(3, 'El motivo es obligatorio.').max(300),
 });
 
-export const incidenciaSchema = z.object({
-  empleadoId: z.coerce.number().int().positive(),
-  tipo: z.enum(['PERMISO', 'INCAPACIDAD', 'VACACIONES', 'COMISION', 'OTRO']),
-  fechaInicio: fechaISO,
-  fechaFin: fechaISO,
-  nota: z.string().trim().max(300).optional().nullable(),
-});
+const TIPOS_INCIDENCIA = ['PERMISO', 'INCAPACIDAD', 'VACACIONES', 'COMISION', 'OTRO'] as const;
+
+function rangoIncidenciaValido<T extends { fechaInicio: string; fechaFin: string }>(valor: T) {
+  return valor.fechaFin >= valor.fechaInicio;
+}
+
+const mensajeRangoIncidencia: { message: string; path: (string | number)[] } = {
+  message: 'La fecha fin no puede ser anterior a la fecha de inicio.',
+  path: ['fechaFin'],
+};
+
+export const incidenciaSchema = z
+  .object({
+    empleadoId: z.coerce.number().int().positive(),
+    tipo: z.enum(TIPOS_INCIDENCIA),
+    fechaInicio: fechaISO,
+    fechaFin: fechaISO,
+    nota: z.string().trim().max(300).optional().nullable(),
+  })
+  .refine(rangoIncidenciaValido, mensajeRangoIncidencia);
+
+export const incidenciaEdicionSchema = z
+  .object({
+    tipo: z.enum(TIPOS_INCIDENCIA),
+    fechaInicio: fechaISO,
+    fechaFin: fechaISO,
+    nota: z.string().trim().max(300).optional().nullable(),
+  })
+  .refine(rangoIncidenciaValido, mensajeRangoIncidencia);
 
 export const usuarioSchema = z.object({
   email: z.string().trim().email().max(150),

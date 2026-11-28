@@ -1,7 +1,8 @@
 import { hash, verify } from '@node-rs/argon2';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import type { RolAdmin } from '@prisma/client';
+import type { RolAdmin, UsuarioAdmin } from '@prisma/client';
+import { prisma } from './db';
 import { AppError } from './errores';
 
 export const COOKIE_SESION = 'asistencia_sesion';
@@ -12,6 +13,7 @@ export interface Sesion {
   rol: RolAdmin;
   nombre: string;
   email: string;
+  version: number;
 }
 
 function clave() {
@@ -39,6 +41,7 @@ export async function crearToken(sesion: Sesion): Promise<string> {
     rol: sesion.rol,
     nombre: sesion.nombre,
     email: sesion.email,
+    version: sesion.version,
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(sesion.sub)
@@ -51,11 +54,13 @@ export async function verificarToken(token: string): Promise<Sesion | null> {
   try {
     const { payload } = await jwtVerify(token, clave());
     if (!payload.sub || !payload.rol) return null;
+    const version = Number(payload.version ?? 0);
     return {
       sub: payload.sub,
       rol: payload.rol as RolAdmin,
       nombre: String(payload.nombre ?? ''),
       email: String(payload.email ?? ''),
+      version: Number.isFinite(version) ? version : 0,
     };
   } catch {
     return null;
@@ -78,10 +83,29 @@ export async function borrarCookieSesion() {
   tienda.delete(COOKIE_SESION);
 }
 
+export function validarSesionConUsuario(
+  sesion: Sesion | null,
+  usuario: Pick<UsuarioAdmin, 'activo' | 'rol' | 'nombre' | 'email' | 'tokenVersion'> | null,
+): Sesion | null {
+  if (!sesion || !usuario || !usuario.activo) return null;
+  if (sesion.version !== usuario.tokenVersion) return null;
+  return {
+    ...sesion,
+    rol: usuario.rol,
+    nombre: usuario.nombre,
+    email: usuario.email,
+  };
+}
+
 export async function leerSesion(): Promise<Sesion | null> {
   const tienda = await cookies();
   const token = tienda.get(COOKIE_SESION)?.value;
-  return token ? verificarToken(token) : null;
+  const sesion = token ? await verificarToken(token) : null;
+  if (!sesion) return null;
+  const id = Number(sesion.sub);
+  if (!Number.isInteger(id)) return null;
+  const usuario = await prisma.usuarioAdmin.findUnique({ where: { id } });
+  return validarSesionConUsuario(sesion, usuario);
 }
 
 export async function requerirSesion(): Promise<Sesion> {

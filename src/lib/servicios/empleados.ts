@@ -104,6 +104,39 @@ function normalizarDatos(datos: DatosEmpleado) {
   };
 }
 
+function fechaHoy(): Date {
+  return new Date(`${DateTime.now().setZone('America/Mexico_City').toISODate()}T00:00:00.000Z`);
+}
+
+interface DatosCambioEstatus {
+  empleadoId: number;
+  estatus: 'ACTIVO' | 'BAJA';
+  fecha: Date;
+  motivo?: string | null;
+  usuarioId?: number | null;
+}
+
+/** Cierra el intervalo abierto y abre uno nuevo. La semántica es [fechaDesde, fechaHasta). */
+export async function registrarCambioEstatus(
+  datos: DatosCambioEstatus,
+  tx: Prisma.TransactionClient = prisma,
+) {
+  await tx.$executeRaw`
+    UPDATE empleado_estatus_historial
+    SET fecha_hasta = GREATEST(fecha_desde, ${datos.fecha})
+    WHERE empleado_id = ${datos.empleadoId} AND fecha_hasta IS NULL
+  `;
+  await tx.empleadoEstatusHistorial.create({
+    data: {
+      empleadoId: datos.empleadoId,
+      estatus: datos.estatus,
+      fechaDesde: datos.fecha,
+      motivo: datos.motivo ?? null,
+      usuarioId: datos.usuarioId ?? null,
+    },
+  });
+}
+
 export async function crearEmpleado(datos: DatosEmpleado) {
   const normalizados = normalizarDatos(datos);
   const existente = await prisma.empleado.findUnique({
@@ -114,7 +147,19 @@ export async function crearEmpleado(datos: DatosEmpleado) {
     const curp = await prisma.empleado.findUnique({ where: { curp: normalizados.curp } });
     if (curp) throw new AppError('CONFLICTO', 'Ya existe un empleado con esa CURP.');
   }
-  return prisma.empleado.create({ data: normalizados });
+  return prisma.$transaction(async (tx) => {
+    const empleado = await tx.empleado.create({ data: normalizados });
+    await registrarCambioEstatus(
+      {
+        empleadoId: empleado.id,
+        estatus: 'ACTIVO',
+        fecha: normalizados.fechaContratacion ?? fechaHoy(),
+        motivo: 'Alta de empleado',
+      },
+      tx,
+    );
+    return empleado;
+  });
 }
 
 export async function actualizarEmpleado(id: number, datos: DatosEmpleado) {
@@ -143,15 +188,22 @@ export async function cambiarEstatus(
   id: number,
   estatus: 'ACTIVO' | 'BAJA',
   fechaBaja?: string | null,
+  motivo?: string | null,
+  usuarioId?: number | null,
 ) {
   const empleado = await prisma.empleado.findUnique({ where: { id } });
   if (!empleado) throw new AppError('NO_ENCONTRADO', 'Empleado no encontrado.');
-  return prisma.empleado.update({
-    where: { id },
-    data: {
-      estatus,
-      fechaBaja: estatus === 'BAJA' ? aFecha(fechaBaja) ?? new Date(`${DateTime.now().setZone('America/Mexico_City').toISODate()}T00:00:00.000Z`) : null,
-    },
+  const fecha = estatus === 'BAJA' ? aFecha(fechaBaja) ?? fechaHoy() : fechaHoy();
+  return prisma.$transaction(async (tx) => {
+    await registrarCambioEstatus({ empleadoId: id, estatus, fecha, motivo, usuarioId }, tx);
+    return tx.empleado.update({
+      where: { id },
+      data: {
+        estatus,
+        // Se conserva por compatibilidad; la fuente de verdad es el historial.
+        fechaBaja: estatus === 'BAJA' ? fecha : null,
+      },
+    });
   });
 }
 
@@ -180,6 +232,16 @@ export async function detalleEmpleado(id: number) {
       hora: a.hora.toISOString().substring(11, 19),
       origen: a.origen,
     })),
+  };
+}
+
+export async function detalleEmpleadoSeguro(id: number, revelarSensible: boolean) {
+  const detalle = await detalleEmpleado(id);
+  const { incidencias, importacion, ...empleado } = detalle;
+  return {
+    ...sanitizarEmpleado(empleado, revelarSensible),
+    importacion,
+    incidencias,
   };
 }
 

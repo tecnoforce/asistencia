@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { registrarAuditoria } from '@/lib/auditoria';
 import { requerirRol } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { AppError } from '@/lib/errores';
 import { cuerpo, ipDeRequest, paginacion, respuestaError, validarOrigin } from '@/lib/http';
 import { incidenciaSchema } from '@/lib/validacion';
 
@@ -30,6 +31,13 @@ export async function POST(request: Request) {
     validarOrigin(request);
     const sesion = await requerirRol('ADMIN', 'RH');
     const datos = await cuerpo(request, incidenciaSchema);
+    const empleado = await prisma.empleado.findUnique({
+      where: { id: datos.empleadoId },
+      select: { id: true },
+    });
+    if (!empleado) {
+      throw new AppError('NO_ENCONTRADO', 'El empleado indicado no existe.');
+    }
     const registro = await prisma.incidencia.create({
       data: {
         empleadoId: datos.empleadoId,

@@ -58,28 +58,54 @@ async function diasInhabiles(): Promise<Date[]> {
   return prisma.diaInhabil.findMany({ select: { fecha: true } }).then((f) => f.map((d) => d.fecha));
 }
 
-async function faltasEnRango(filtros: FiltrosReporte) {
+interface FaltaEnRango {
+  id: number;
+  numero_empleado: string;
+  nombre_completo: string;
+  cuadrante: number | null;
+  puesto: string | null;
+  fecha: Date | string;
+}
+
+async function faltasEnRango(filtros: FiltrosReporte): Promise<FaltaEnRango[]> {
   const config = await obtenerConfiguracion();
-  const filas = await prisma.$queryRaw<
-    { id: number; numero_empleado: string; nombre_completo: string; fecha: Date | string }[]
-  >(Prisma.sql`
-    SELECT e.id, e.numero_empleado, e.nombre_completo, d::date AS fecha
+  const condiciones = [
+    Prisma.sql`a.id IS NULL`,
+    Prisma.sql`EXTRACT(ISODOW FROM d)::int = ANY(${config.diasLaborales}::int[])`,
+    Prisma.sql`d::date >= COALESCE(e.fecha_contratacion, DATE '1900-01-01')`,
+    Prisma.sql`d::date NOT IN (SELECT fecha FROM dias_inhabiles)`,
+    Prisma.sql`NOT EXISTS (
+      SELECT 1 FROM incidencias i
+      WHERE i.empleado_id = e.id AND d::date BETWEEN i.fecha_inicio AND i.fecha_fin
+    )`,
+    Prisma.sql`(
+      EXISTS (
+        SELECT 1 FROM empleado_estatus_historial h
+        WHERE h.empleado_id = e.id
+          AND h.estatus = 'ACTIVO'
+          AND d::date >= h.fecha_desde
+          AND (h.fecha_hasta IS NULL OR d::date < h.fecha_hasta)
+      )
+      OR (
+        NOT EXISTS (SELECT 1 FROM empleado_estatus_historial h2 WHERE h2.empleado_id = e.id)
+        AND e.estatus = 'ACTIVO'
+        AND d::date <= COALESCE(e.fecha_baja, DATE '2099-12-31')
+      )
+    )`,
+  ];
+  if (filtros.empleadoId) condiciones.push(Prisma.sql`e.id = ${filtros.empleadoId}`);
+  if (filtros.cuadrante) condiciones.push(Prisma.sql`e.cuadrante = ${filtros.cuadrante}`);
+  if (filtros.puesto) condiciones.push(Prisma.sql`e.puesto ILIKE ${`%${filtros.puesto}%`}`);
+  if (filtros.municipio) condiciones.push(Prisma.sql`e.municipio ILIKE ${`%${filtros.municipio}%`}`);
+
+  return prisma.$queryRaw<FaltaEnRango[]>(Prisma.sql`
+    SELECT e.id, e.numero_empleado, e.nombre_completo, e.cuadrante, e.puesto, d::date AS fecha
     FROM empleados e
     CROSS JOIN generate_series(${filtros.fechaInicio}::date, ${filtros.fechaFin}::date, interval '1 day') AS d
     LEFT JOIN asistencias a ON a.empleado_id = e.id AND a.fecha = d::date
-    WHERE e.estatus = 'ACTIVO'
-      AND a.id IS NULL
-      AND EXTRACT(ISODOW FROM d)::int = ANY(${config.diasLaborales}::int[])
-      AND d::date >= COALESCE(e.fecha_contratacion, DATE '1900-01-01')
-      AND d::date <= COALESCE(e.fecha_baja, DATE '2099-12-31')
-      AND d::date NOT IN (SELECT fecha FROM dias_inhabiles)
-      AND NOT EXISTS (
-        SELECT 1 FROM incidencias i
-        WHERE i.empleado_id = e.id AND d::date BETWEEN i.fecha_inicio AND i.fecha_fin
-      )
+    WHERE ${Prisma.join(condiciones, ' AND ')}
     ORDER BY e.nombre_completo, fecha
   `);
-  return filas;
 }
 
 function fechasEntre(inicio: string, fin: string): string[] {
@@ -135,8 +161,6 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
         }),
         faltasEnRango(filtros),
       ]);
-      const dias = fechasEntre(filtros.fechaInicio, filtros.fechaFin);
-      const inhabiles = await diasInhabiles();
       const porEmpleado = new Map<number, { asistencias: number; retardos: number }>();
       const faltasPorEmpleado = new Map<number, number>();
       for (const a of asistencias) {
@@ -148,12 +172,13 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
       for (const f of faltas) faltasPorEmpleado.set(f.id, (faltasPorEmpleado.get(f.id) ?? 0) + 1);
       return {
         nombre: 'resumen_por_empleado',
-        encabezados: ['Número', 'Nombre', 'Días hábiles', 'Asistencias', 'Retardos', 'Faltas', '% asistencia'],
+        encabezados: ['Número', 'Nombre', 'Días esperados', 'Asistencias', 'Retardos', 'Faltas', '% asistencia'],
         filas: empleados.map((e) => {
-          const habitiles = dias.filter((d) => esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)).length;
           const a = porEmpleado.get(e.id) ?? { asistencias: 0, retardos: 0 };
-          const porcentaje = habitiles ? Math.round((a.asistencias / habitiles) * 100) : 0;
-          return [e.numeroEmpleado, e.nombreCompleto, habitiles, a.asistencias, a.retardos, faltasPorEmpleado.get(e.id) ?? 0, `${porcentaje}%`];
+          const faltas = faltasPorEmpleado.get(e.id) ?? 0;
+          const esperados = a.asistencias + faltas;
+          const porcentaje = esperados ? Math.round((a.asistencias / esperados) * 100) : 0;
+          return [e.numeroEmpleado, e.nombreCompleto, esperados, a.asistencias, a.retardos, faltas, `${porcentaje}%`];
         }),
       };
     }
@@ -223,31 +248,44 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
       };
     }
     case 'r6': {
-      const registros = await prisma.asistencia.findMany({
-        where: { fecha: { gte: inicio, lte: fin }, ...(ids.length ? { empleadoId: { in: ids } } : {}) },
-        include: { empleado: true },
-      });
-      const dias = fechasEntre(filtros.fechaInicio, filtros.fechaFin);
-      const inhabiles = await diasInhabiles();
-      const habitiles = dias.filter((d) => esDiaHabil(new Date(`${d}T00:00:00.000Z`), config, inhabiles)).length;
-      const grupos = new Map<string, { total: number; retardos: number }>();
-      for (const a of registros) {
-        const clave = `${a.empleado.cuadrante ?? 'Sin cuadrante'}|${a.empleado.puesto ?? 'Sin puesto'}`;
-        const actual = grupos.get(clave) ?? { total: 0, retardos: 0 };
-        actual.total += 1;
-        if (esRetardo(a.hora, config)) actual.retardos += 1;
+      const [registros, faltas] = await Promise.all([
+        prisma.asistencia.findMany({
+          where: { fecha: { gte: inicio, lte: fin }, ...(ids.length ? { empleadoId: { in: ids } } : {}) },
+          select: { empleadoId: true, hora: true },
+        }),
+        faltasEnRango(filtros),
+      ]);
+      const clavePorEmpleado = new Map(
+        empleados.map((e) => [e.id, `${e.cuadrante ?? 'Sin cuadrante'}|${e.puesto ?? 'Sin puesto'}`]),
+      );
+      type Grupo = { empleados: number; asistencias: number; retardos: number; faltas: number };
+      const grupos = new Map<string, Grupo>();
+      for (const e of empleados) {
+        const clave = `${e.cuadrante ?? 'Sin cuadrante'}|${e.puesto ?? 'Sin puesto'}`;
+        const actual = grupos.get(clave) ?? { empleados: 0, asistencias: 0, retardos: 0, faltas: 0 };
+        actual.empleados += 1;
         grupos.set(clave, actual);
+      }
+      for (const a of registros) {
+        const clave = clavePorEmpleado.get(a.empleadoId);
+        if (!clave) continue;
+        const actual = grupos.get(clave)!;
+        actual.asistencias += 1;
+        if (esRetardo(a.hora, config)) actual.retardos += 1;
+      }
+      for (const f of faltas) {
+        const clave = clavePorEmpleado.get(f.id);
+        if (clave) grupos.get(clave)!.faltas += 1;
       }
       const filas: Celda[][] = [...grupos.entries()].map(([clave, datos]) => {
         const [cuadrante, puesto] = clave.split('|');
-        const empleadosDelGrupo = empleados.filter(
-          (e) => String(e.cuadrante ?? 'Sin cuadrante') === cuadrante && (e.puesto ?? 'Sin puesto') === puesto,
-        ).length;
-        return [cuadrante, puesto, empleadosDelGrupo, habitiles, datos.total, datos.retardos, `${habitiles ? Math.round((datos.total / (habitiles * Math.max(1, empleadosDelGrupo))) * 100) : 0}%`];
+        const esperados = datos.asistencias + datos.faltas;
+        const porcentaje = esperados ? Math.round((datos.asistencias / esperados) * 100) : 0;
+        return [cuadrante, puesto, datos.empleados, esperados, datos.asistencias, datos.retardos, `${porcentaje}%`];
       });
       return {
         nombre: 'asistencia_por_cuadrante',
-        encabezados: ['Cuadrante', 'Puesto', 'Empleados', 'Días hábiles', 'Asistencias', 'Retardos', '% asistencia'],
+        encabezados: ['Cuadrante', 'Puesto', 'Empleados', 'Días esperados', 'Asistencias', 'Retardos', '% asistencia'],
         filas,
       };
     }
@@ -280,17 +318,15 @@ export async function generarReporte(tipo: string, filtros: FiltrosReporte): Pro
 
 export async function datosDashboard() {
   const config = await obtenerConfiguracion();
-  const hoy = new Date(`${DateTime.now().setZone('America/Mexico_City').toISODate()}T00:00:00.000Z`);
-  const [activos, asistenciasHoy, faltantes, retardos, ultimos14, porCuadrante, ultimaImportacion] =
+  const hoyISO = DateTime.now().setZone('America/Mexico_City').toISODate()!;
+  const hoy = new Date(`${hoyISO}T00:00:00.000Z`);
+  const inhabiles = await diasInhabiles();
+  const diaHabil = esDiaHabil(hoy, config, inhabiles);
+  const [activos, asistenciasHoy, faltas, retardos, ultimos14, porCuadrante, ultimaImportacion] =
     await Promise.all([
       prisma.empleado.count({ where: { estatus: 'ACTIVO' } }),
       prisma.asistencia.count({ where: { fecha: hoy } }),
-      prisma.empleado.findMany({
-        where: { estatus: 'ACTIVO', asistencias: { none: { fecha: hoy } } },
-        select: { numeroEmpleado: true, nombreCompleto: true, cuadrante: true },
-        orderBy: { nombreCompleto: 'asc' },
-        take: 10,
-      }),
+      faltasEnRango({ fechaInicio: hoyISO, fechaFin: hoyISO }),
       prisma.asistencia.findMany({ where: { fecha: hoy }, select: { hora: true } }),
       prisma.asistencia.findMany({
         where: { fecha: { gte: new Date(hoy.getTime() - 13 * 86400000), lte: hoy } },
@@ -318,10 +354,18 @@ export async function datosDashboard() {
     cuadrantes.set(clave, (cuadrantes.get(clave) ?? 0) + 1);
   }
 
+  const faltantes = faltas.slice(0, 10).map((f) => ({
+    numeroEmpleado: f.numero_empleado,
+    nombreCompleto: f.nombre_completo,
+    cuadrante: f.cuadrante,
+  }));
+  const base = asistenciasHoy + faltas.length;
+
   return {
     activos,
     asistenciasHoy,
-    porcentaje: activos ? Math.round((asistenciasHoy / activos) * 100) : 0,
+    diaHabil,
+    porcentaje: diaHabil && base ? Math.round((asistenciasHoy / base) * 100) : null,
     retardosHoy: retardos.filter((a) => esRetardo(a.hora, config)).length,
     faltantes,
     serie14: [...serie.entries()].map(([fecha, total]) => ({ fecha, total })),

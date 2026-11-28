@@ -57,6 +57,7 @@ const CLASIFICACIONES = ['TODAS', 'NUEVO', 'EXISTENTE', 'DUPLICADO_EN_ARCHIVO', 
 
 export function ImportarClient({ historial }: { historial: Historial }) {
   const router = useRouter();
+  const [historialLocal, setHistorialLocal] = useState(historial);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [hojas, setHojas] = useState<string[]>([]);
   const [hoja, setHoja] = useState('');
@@ -77,6 +78,7 @@ export function ImportarClient({ historial }: { historial: Historial }) {
   }));
 
   useEffect(() => setHidratado(true), []);
+  useEffect(() => setHistorialLocal(historial), [historial]);
 
   async function simular() {
     if (!archivo) return;
@@ -117,9 +119,18 @@ export function ImportarClient({ historial }: { historial: Historial }) {
       const datos = (await respuesta.json()) as { insertados?: number; mensaje?: string };
       if (!respuesta.ok) throw new Error(datos.mensaje ?? 'No se pudo aplicar la importación.');
       setMensaje(`Se insertaron ${datos.insertados ?? 0} empleados nuevos.`);
-      setSimulacion(null);
-      setDetalle(null);
-      router.refresh();
+      const idAplicada = simulacion.importacion.id;
+      setSimulacion((actual) =>
+        actual ? { ...actual, importacion: { ...actual.importacion, estado: 'APLICADA' } } : null,
+      );
+      setHistorialLocal((actual) => ({
+        ...actual,
+        datos: actual.datos.map((i) =>
+          i.id === idAplicada
+            ? { ...i, estado: 'APLICADA', insertados: datos.insertados ?? 0 }
+            : i,
+        ),
+      }));
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se pudo aplicar la importación.');
     } finally {
@@ -234,10 +245,10 @@ export function ImportarClient({ historial }: { historial: Historial }) {
               </p>
             )}
             <div className="flex flex-wrap gap-3 border-t border-border pt-4">
-              <Button type="button" onClick={aplicar} disabled={cargando || simulacion.resumen.nuevos === 0} className="w-full sm:w-auto">
+              <Button type="button" onClick={aplicar} disabled={cargando || simulacion.resumen.nuevos === 0 || simulacion.importacion.estado !== 'SIMULADA'} className="w-full sm:w-auto">
                 Importar {simulacion.resumen.nuevos} empleados nuevos
               </Button>
-              <Button type="button" variant="outline" onClick={cancelar} disabled={cargando} className="w-full sm:w-auto">
+              <Button type="button" variant="outline" onClick={cancelar} disabled={cargando || simulacion.importacion.estado !== 'SIMULADA'} className="w-full sm:w-auto">
                 Cancelar simulación
               </Button>
             </div>
@@ -247,12 +258,12 @@ export function ImportarClient({ historial }: { historial: Historial }) {
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Historial de importaciones</h2>
-        {historial.datos.length === 0 ? (
+        {historialLocal.datos.length === 0 ? (
           <p className="text-sm text-foreground/60">Todavía no hay importaciones.</p>
         ) : (
           <TablaGenerica
             encabezados={['Fecha', 'Archivo', 'Hoja', 'Estado', 'Filas', 'Nuevos', 'Insertados']}
-            filas={historial.datos.map((i) => [
+            filas={historialLocal.datos.map((i) => [
               formatearFechaVisible(i.createdAt),
               i.nombreArchivo,
               i.hoja,
