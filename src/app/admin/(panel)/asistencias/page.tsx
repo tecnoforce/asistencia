@@ -3,6 +3,7 @@ import { RegistroManualForm } from '@/components/admin/registro-manual-form';
 import { ContenedorTabla } from '@/components/admin/tabla-scroll';
 import { TituloPagina } from '@/components/admin/titulo-pagina';
 import { Card, CardContent } from '@/components/ui/card';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 import { leerSesion } from '@/lib/auth';
@@ -43,6 +44,15 @@ export default async function AsistenciasPage({ searchParams }: Params) {
   });
   const hoy = DateTime.now().setZone(ZONA).toISODate() ?? '';
   const paginas = Math.max(1, Math.ceil(resultado.total / resultado.tamano));
+  const opcionesEmpleado: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    ...empleados.map((e) => ({ value: String(e.id), label: `${e.numeroEmpleado} · ${e.nombreCompleto}` })),
+  ];
+  const opcionesOrigen: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    { value: 'KIOSCO', label: 'Kiosco' },
+    { value: 'MANUAL', label: 'Manual' },
+  ];
 
   return (
     <>
@@ -73,12 +83,7 @@ export default async function AsistenciasPage({ searchParams }: Params) {
             </div>
             <div className="space-y-1">
               <label htmlFor="empleadoId" className="text-xs font-medium">Empleado</label>
-              <select id="empleadoId" name="empleadoId" defaultValue={valor(p, 'empleadoId')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todos</option>
-                {empleados.map((e) => (
-                  <option key={e.id} value={e.id}>{e.numeroEmpleado} · {e.nombreCompleto}</option>
-                ))}
-              </select>
+              <Combobox id="empleadoId" name="empleadoId" options={opcionesEmpleado} defaultValue={valor(p, 'empleadoId')} placeholder="Todos" />
             </div>
             <div className="space-y-1">
               <label htmlFor="cuadrante" className="text-xs font-medium">Cuadrante</label>
@@ -86,11 +91,7 @@ export default async function AsistenciasPage({ searchParams }: Params) {
             </div>
             <div className="space-y-1">
               <label htmlFor="origen" className="text-xs font-medium">Origen</label>
-              <select id="origen" name="origen" defaultValue={valor(p, 'origen')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todos</option>
-                <option value="KIOSCO">Kiosco</option>
-                <option value="MANUAL">Manual</option>
-              </select>
+              <Combobox id="origen" name="origen" options={opcionesOrigen} defaultValue={valor(p, 'origen')} placeholder="Todos" />
             </div>
             <div className="flex items-end gap-3">
               <label className="flex items-center gap-2 text-sm">

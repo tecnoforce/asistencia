@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
 import { Button } from '@/components/ui/button';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 import { ZONA } from '@/lib/tiempo';
@@ -39,6 +40,11 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [hidratado, setHidratado] = useState(false);
+  const opcionesReporte: OpcionCombobox[] = REPORTES.map(([valor, etiqueta]) => ({ value: valor, label: etiqueta }));
+  const opcionesEmpleado: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    ...empleados.map((e) => ({ value: String(e.id), label: `${e.numeroEmpleado} · ${e.nombreCompleto}` })),
+  ];
 
   useEffect(() => setHidratado(true), []);
 
@@ -77,9 +83,7 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-1">
             <label htmlFor="tipo-reporte" className="text-xs font-medium">Reporte</label>
-            <select id="tipo-reporte" value={tipo} onChange={(e) => setTipo(e.target.value)} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-              {REPORTES.map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
-            </select>
+            <Combobox id="tipo-reporte" options={opcionesReporte} value={tipo} onChange={setTipo} />
           </div>
           <div className="space-y-1">
             <label htmlFor="fecha-inicio" className="text-xs font-medium">Desde</label>
@@ -91,12 +95,7 @@ export function ReportesClient({ empleados }: { empleados: { id: number; numeroE
           </div>
           <div className="space-y-1">
             <label htmlFor="empleado-reporte" className="text-xs font-medium">Empleado</label>
-            <select id="empleado-reporte" value={empleadoId} onChange={(e) => setEmpleadoId(e.target.value)} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-              <option value="">Todos</option>
-              {empleados.map((e) => (
-                <option key={e.id} value={e.id}>{e.numeroEmpleado} · {e.nombreCompleto}</option>
-              ))}
-            </select>
+            <Combobox id="empleado-reporte" options={opcionesEmpleado} value={empleadoId} onChange={setEmpleadoId} placeholder="Todos" />
           </div>
           <div className="space-y-1">
             <label htmlFor="cuadrante-reporte" className="text-xs font-medium">Cuadrante</label>

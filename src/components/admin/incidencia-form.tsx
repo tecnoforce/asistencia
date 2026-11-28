@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { FechaInput } from '@/components/ui/fecha-input';
 import { Input } from '@/components/ui/input';
 
@@ -21,6 +22,13 @@ export function IncidenciaForm({ empleados, id, inicial }: Props) {
   const [nota, setNota] = useState(inicial?.nota ?? '');
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const opcionesEmpleado: OpcionCombobox[] = empleados.map((e) => ({
+    value: String(e.id),
+    label: `${e.numeroEmpleado} · ${e.nombreCompleto}`,
+  }));
+  const opcionesTipo: OpcionCombobox[] = ['PERMISO', 'INCAPACIDAD', 'VACACIONES', 'COMISION', 'OTRO'].map(
+    (valor) => ({ value: valor, label: valor }),
+  );
 
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
@@ -57,18 +65,12 @@ export function IncidenciaForm({ empleados, id, inicial }: Props) {
       {!id && (
         <div className="space-y-1">
           <label htmlFor="inc-empleado" className="text-xs font-medium">Empleado</label>
-          <select id="inc-empleado" value={empleadoId} onChange={(e) => setEmpleadoId(e.target.value)} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-            {empleados.map((e) => (
-              <option key={e.id} value={e.id}>{e.numeroEmpleado} · {e.nombreCompleto}</option>
-            ))}
-          </select>
+          <Combobox id="inc-empleado" options={opcionesEmpleado} value={empleadoId} onChange={setEmpleadoId} />
         </div>
       )}
       <div className="space-y-1">
         <label htmlFor="inc-tipo" className="text-xs font-medium">Tipo</label>
-        <select id="inc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-          {['PERMISO', 'INCAPACIDAD', 'VACACIONES', 'COMISION', 'OTRO'].map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        <Combobox id="inc-tipo" options={opcionesTipo} value={tipo} onChange={setTipo} />
       </div>
       <div className="space-y-1">
         <label htmlFor="inc-inicio" className="text-xs font-medium">Inicio</label>

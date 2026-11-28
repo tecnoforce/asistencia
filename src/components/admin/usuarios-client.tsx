@@ -5,8 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ContenedorTabla } from './tabla-scroll';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+
+const OPCIONES_ROL: OpcionCombobox[] = ['ADMIN', 'RH', 'CONSULTA'].map((valor) => ({
+  value: valor,
+  label: valor,
+}));
 
 interface Usuario {
   id: number;
@@ -187,11 +193,7 @@ export function UsuariosClient({ inicial }: { inicial: Usuario[] }) {
           </div>
           <div className="space-y-1">
             <label htmlFor="usu-rol" className="text-xs font-medium">Rol</label>
-            <select id="usu-rol" value={rol} onChange={(e) => setRol(e.target.value as Usuario['rol'])} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-              <option value="ADMIN">ADMIN</option>
-              <option value="RH">RH</option>
-              <option value="CONSULTA">CONSULTA</option>
-            </select>
+            <Combobox id="usu-rol" options={OPCIONES_ROL} value={rol} onChange={(valor) => setRol(valor as Usuario['rol'])} />
           </div>
           <div className="flex items-end">
             <Button type="submit" disabled={cargando} className="w-full xl:w-auto">
@@ -219,16 +221,13 @@ export function UsuariosClient({ inicial }: { inicial: Usuario[] }) {
                 <td className="px-3 py-2">{u.email}</td>
                 <td className="px-3 py-2">{u.nombre}</td>
                 <td className="px-3 py-2">
-                  <select
+                  <Combobox
+                    options={OPCIONES_ROL}
                     value={u.rol}
-                    onChange={(e) => cambiar(u, { rol: e.target.value as Usuario['rol'] })}
-                    className="h-12 rounded-lg border border-border bg-surface px-2 text-sm"
-                    aria-label={`Rol de ${u.email}`}
-                  >
-                    <option value="ADMIN">ADMIN</option>
-                    <option value="RH">RH</option>
-                    <option value="CONSULTA">CONSULTA</option>
-                  </select>
+                    onChange={(valor) => cambiar(u, { rol: valor as Usuario['rol'] })}
+                    ariaLabel={`Rol de ${u.email}`}
+                    className="w-32"
+                  />
                 </td>
                 <td className="px-3 py-2">
                   <Badge variant={u.activo ? 'success' : 'danger'}>{u.activo ? 'Activo' : 'Inactivo'}</Badge>
@@ -299,16 +298,12 @@ export function UsuariosClient({ inicial }: { inicial: Usuario[] }) {
               </div>
               <div className="space-y-1">
                 <label htmlFor="editar-rol" className="text-xs font-medium">Rol</label>
-                <select
+                <Combobox
                   id="editar-rol"
+                  options={OPCIONES_ROL}
                   value={edicion.rol}
-                  onChange={(e) => setEdicion({ ...edicion, rol: e.target.value as Usuario['rol'] })}
-                  className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm"
-                >
-                  <option value="ADMIN">ADMIN</option>
-                  <option value="RH">RH</option>
-                  <option value="CONSULTA">CONSULTA</option>
-                </select>
+                  onChange={(valor) => setEdicion({ ...edicion, rol: valor as Usuario['rol'] })}
+                />
               </div>
               <label className="flex items-center gap-2 self-end pb-3 text-sm">
                 <input

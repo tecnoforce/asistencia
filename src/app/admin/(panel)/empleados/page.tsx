@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { TablaGenerica } from '@/components/admin/tabla-generica';
 import { TituloPagina } from '@/components/admin/titulo-pagina';
+import { AutoBuscar } from '@/components/admin/auto-buscar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { leerSesion } from '@/lib/auth';
 import { listarEmpleados, opcionesFiltrosEmpleados, sanitizarEmpleado } from '@/lib/servicios/empleados';
 import { formatearFechaMX } from '@/lib/tiempo';
@@ -42,6 +43,23 @@ export default async function EmpleadosPage({ searchParams }: Params) {
       dato && clave !== 'pagina' ? [[clave, Array.isArray(dato) ? (dato[0] ?? '') : dato]] : [],
     ),
   );
+  const opcionesEstatus: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    { value: 'ACTIVO', label: 'Activo' },
+    { value: 'BAJA', label: 'Baja' },
+  ];
+  const opcionesPuesto: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    ...opciones.puestos.map((valor) => ({ value: valor, label: valor })),
+  ];
+  const opcionesArea: OpcionCombobox[] = [
+    { value: '', label: 'Todas' },
+    ...opciones.areas.map((valor) => ({ value: valor, label: valor })),
+  ];
+  const opcionesCuadrante: OpcionCombobox[] = [
+    { value: '', label: 'Todos' },
+    ...opciones.cuadrantes.map((valor) => ({ value: String(valor), label: String(valor) })),
+  ];
 
   return (
     <>
@@ -67,36 +85,23 @@ export default async function EmpleadosPage({ searchParams }: Params) {
           <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <div className="space-y-1">
               <label htmlFor="q" className="text-xs font-medium">Buscar</label>
-              <Input id="q" name="q" placeholder="Número o nombre" defaultValue={valor(p, 'q')} />
+              <AutoBuscar id="q" name="q" valorInicial={valor(p, 'q')} placeholder="Número o nombre" />
             </div>
             <div className="space-y-1">
               <label htmlFor="estatus" className="text-xs font-medium">Estatus</label>
-              <select id="estatus" name="estatus" defaultValue={valor(p, 'estatus')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todos</option>
-                <option value="ACTIVO">Activo</option>
-                <option value="BAJA">Baja</option>
-              </select>
+              <Combobox id="estatus" name="estatus" options={opcionesEstatus} defaultValue={valor(p, 'estatus')} placeholder="Todos" />
             </div>
             <div className="space-y-1">
               <label htmlFor="puesto" className="text-xs font-medium">Puesto</label>
-              <select id="puesto" name="puesto" defaultValue={valor(p, 'puesto')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todos</option>
-                {opciones.puestos.map((puesto) => <option key={puesto} value={puesto}>{puesto}</option>)}
-              </select>
+              <Combobox id="puesto" name="puesto" options={opcionesPuesto} defaultValue={valor(p, 'puesto')} placeholder="Todos" />
             </div>
             <div className="space-y-1">
               <label htmlFor="direccionArea" className="text-xs font-medium">Área</label>
-              <select id="direccionArea" name="direccionArea" defaultValue={valor(p, 'direccionArea')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todas</option>
-                {opciones.areas.map((area) => <option key={area} value={area}>{area}</option>)}
-              </select>
+              <Combobox id="direccionArea" name="direccionArea" options={opcionesArea} defaultValue={valor(p, 'direccionArea')} placeholder="Todas" />
             </div>
             <div className="space-y-1">
               <label htmlFor="cuadrante" className="text-xs font-medium">Cuadrante</label>
-              <select id="cuadrante" name="cuadrante" defaultValue={valor(p, 'cuadrante')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
-                <option value="">Todos</option>
-                {opciones.cuadrantes.map((cuadrante) => <option key={cuadrante} value={cuadrante}>{cuadrante}</option>)}
-              </select>
+              <Combobox id="cuadrante" name="cuadrante" options={opcionesCuadrante} defaultValue={valor(p, 'cuadrante')} placeholder="Todos" />
             </div>
             <div className="flex items-end gap-2">
               <Button type="submit" size="md">Filtrar</Button>

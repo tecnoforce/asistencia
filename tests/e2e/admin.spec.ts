@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { expect, test } from '@playwright/test';
-import { esperarHidratacion } from './ayudas';
+import { elegirCombobox, esperarHidratacion } from './ayudas';
 
 const prisma = new PrismaClient();
 
@@ -172,7 +172,7 @@ test('reportes resaltan solo la columna Estatus con retardos y faltas', async ({
     // R7: solo la celda de Estatus se resalta.
     await page.locator('#fecha-inicio').fill(visible(hoyISO));
     await page.locator('#fecha-fin').fill(visible(hoyISO));
-    await page.locator('#tipo-reporte').selectOption('r7');
+    await elegirCombobox(page, 'tipo-reporte', 'r7');
     await page.getByRole('button', { name: 'Generar' }).click();
     await expect(page.getByRole('heading', { name: 'asistencia_del_dia' })).toBeVisible();
     const filaRetardo = page.locator('tbody tr').filter({ hasText: numeroRetardo });
@@ -190,7 +190,7 @@ test('reportes resaltan solo la columna Estatus con retardos y faltas', async ({
     // R1: idem, únicamente la columna Estatus.
     await page.locator('#fecha-inicio').fill(visible(laborableISO));
     await page.locator('#fecha-fin').fill(visible(laborableISO));
-    await page.locator('#tipo-reporte').selectOption('r1');
+    await elegirCombobox(page, 'tipo-reporte', 'r1');
     await page.getByRole('button', { name: 'Generar' }).click();
     await expect(page.getByRole('heading', { name: 'asistencias_por_rango' })).toBeVisible();
     const filaR1 = page.locator('tbody tr').filter({ hasText: numeroRetardo });
@@ -204,7 +204,7 @@ test('reportes resaltan solo la columna Estatus con retardos y faltas', async ({
       ['r3', 'faltas_por_rango'],
       ['r5', 'matriz_asistencia'],
     ] as const) {
-      await page.locator('#tipo-reporte').selectOption(tipo);
+      await elegirCombobox(page, 'tipo-reporte', tipo);
       await page.getByRole('button', { name: 'Generar' }).click();
       await expect(page.getByRole('heading', { name: nombre })).toBeVisible();
       await expect(page.locator('tbody td[data-estado]')).toHaveCount(0);
@@ -276,7 +276,7 @@ test('las columnas ordenan ascendente, descendente y restauran el orden original
     await esperarHidratacion(page);
     await page.locator('#fecha-inicio').fill(visible(hoyISO));
     await page.locator('#fecha-fin').fill(visible(hoyISO));
-    await page.locator('#tipo-reporte').selectOption('r7');
+    await elegirCombobox(page, 'tipo-reporte', 'r7');
     await page.getByRole('button', { name: 'Generar' }).click();
     await expect(page.getByRole('heading', { name: 'asistencia_del_dia' })).toBeVisible();
 
@@ -315,10 +315,10 @@ test('las columnas ordenan ascendente, descendente y restauran el orden original
     expect(await posiciones()).toEqual([2, 0, 1]);
 
     // R1: el orden de Fecha es cronológico aunque el texto dd/mm/aaaa no lo sería.
-    await page.locator('#empleado-reporte').selectOption(String(empleadoPuntual.id));
+    await elegirCombobox(page, 'empleado-reporte', String(empleadoPuntual.id));
     await page.locator('#fecha-inicio').fill(visible(laborableISO));
     await page.locator('#fecha-fin').fill(visible(hoyISO));
-    await page.locator('#tipo-reporte').selectOption('r1');
+    await elegirCombobox(page, 'tipo-reporte', 'r1');
     await page.getByRole('button', { name: 'Generar' }).click();
     await expect(page.getByRole('heading', { name: 'asistencias_por_rango' })).toBeVisible();
 
@@ -389,9 +389,9 @@ test('la barra filtra por puesto, área y cuadrante desde desplegables', async (
     const filtros = page.locator('form').first();
     const tabla = page.locator('table').first();
     const verificarFiltro = async (id: string, valor: string, parametro: string) => {
-      await filtros.locator('#puesto').selectOption(id === 'puesto' ? valor : '');
-      await filtros.locator('#direccionArea').selectOption(id === 'direccionArea' ? valor : '');
-      await filtros.locator('#cuadrante').selectOption(id === 'cuadrante' ? valor : '');
+      await elegirCombobox(page, 'puesto', id === 'puesto' ? valor : '');
+      await elegirCombobox(page, 'direccionArea', id === 'direccionArea' ? valor : '');
+      await elegirCombobox(page, 'cuadrante', id === 'cuadrante' ? valor : '');
       await filtros.getByRole('button', { name: 'Filtrar' }).click();
       await expect(page).toHaveURL(new RegExp(`${parametro}=`));
       await expect(tabla.locator('tbody tr')).toHaveCount(1);
@@ -407,4 +407,74 @@ test('la barra filtra por puesto, área y cuadrante desde desplegables', async (
   } finally {
     await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
   }
+});
+
+test('los combobox filtran al escribir y Buscar aplica sin dar clic en Filtrar', async ({ page }) => {
+  const prefijo = test.info().project.name === 'mobile-chromium' ? '946' : '945';
+  const numero = `${prefijo}001`;
+  const puesto = `PUESTO AUTO ${prefijo}`;
+  await prisma.empleado.deleteMany({ where: { numeroEmpleado: numero } });
+  await prisma.empleado.create({
+    data: { numeroEmpleado: numero, nombreCompleto: `AUTO BUSCAR ${prefijo}`, puesto },
+  });
+
+  try {
+    await page.goto('/admin/login');
+    await esperarHidratacion(page);
+    await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
+    await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await page.goto('/admin/empleados');
+    const controlPuesto = page.locator('#puesto').first();
+    await controlPuesto.waitFor();
+
+    await controlPuesto.click();
+    await controlPuesto.fill(`puesto auto ${prefijo}`);
+    await expect(page.locator('[role="option"]')).toHaveCount(1);
+    await expect(page.locator('[role="option"]')).toHaveText(puesto);
+    await controlPuesto.press('Enter');
+    await expect(page.locator('input[name="puesto"]').first()).toHaveValue(puesto);
+    await expect(controlPuesto).toHaveValue(puesto);
+
+    await controlPuesto.click();
+    await controlPuesto.fill('zzzzz');
+    await expect(page.getByText('Sin resultados')).toBeVisible();
+    await controlPuesto.press('Escape');
+    await expect(page.locator('[role="listbox"]')).toHaveCount(0);
+
+    await page.locator('#q').first().fill(numero);
+    await expect(page).toHaveURL(new RegExp(`q=${numero}`));
+    await expect(page.locator('table tbody tr')).toHaveCount(1);
+    await expect(page.locator('table tbody tr')).toContainText(numero);
+  } finally {
+    await prisma.empleado.deleteMany({ where: { numeroEmpleado: numero } });
+  }
+});
+
+test('todos los combobox del panel filtran opciones al escribir', async ({ page }) => {
+  await page.goto('/admin/login');
+  await esperarHidratacion(page);
+  await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
+  await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+
+  const revisar = async (url: string, id: string, texto: string, esperado: string) => {
+    await page.goto(url);
+    const control = page.locator(`#${id}`).first();
+    await control.waitFor();
+    await control.click();
+    await control.fill(texto);
+    await expect(page.locator('[role="option"]')).toHaveCount(1);
+    await expect(page.locator('[role="option"]')).toHaveText(esperado);
+    await control.press('Escape');
+  };
+
+  await revisar('/admin/usuarios', 'usu-rol', 'cons', 'CONSULTA');
+  await revisar('/admin/incidencias', 'inc-tipo', 'vaca', 'VACACIONES');
+  await revisar('/admin/importar', 'hoja', 'detect', 'Detectar automáticamente');
+  await revisar('/admin/asistencias', 'origen', 'kios', 'Kiosco');
+  await revisar('/admin/empleados', 'estatus', 'baj', 'Baja');
 });

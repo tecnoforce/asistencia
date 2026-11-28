@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Combobox, type OpcionCombobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { formatearFechaVisible } from '@/lib/tiempo';
 import { TablaGenerica } from './tabla-generica';
@@ -66,6 +67,14 @@ export function ImportarClient({ historial }: { historial: Historial }) {
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [hidratado, setHidratado] = useState(false);
+  const opcionesHoja: OpcionCombobox[] = [
+    { value: '', label: 'Detectar automáticamente' },
+    ...hojas.map((nombre) => ({ value: nombre, label: nombre })),
+  ];
+  const opcionesClasificacion: OpcionCombobox[] = CLASIFICACIONES.map((valor) => ({
+    value: valor,
+    label: valor,
+  }));
 
   useEffect(() => setHidratado(true), []);
 
@@ -152,17 +161,7 @@ export function ImportarClient({ historial }: { historial: Historial }) {
             </div>
             <div className="space-y-1">
               <label htmlFor="hoja" className="text-sm font-medium">Hoja</label>
-              <select
-                id="hoja"
-                value={hoja}
-                onChange={(e) => setHoja(e.target.value)}
-                className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm"
-              >
-                <option value="">Detectar automáticamente</option>
-                {hojas.map((nombre) => (
-                  <option key={nombre} value={nombre}>{nombre}</option>
-                ))}
-              </select>
+              <Combobox id="hoja" options={opcionesHoja} value={hoja} onChange={setHoja} placeholder="Detectar automáticamente" />
             </div>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -206,14 +205,13 @@ export function ImportarClient({ historial }: { historial: Historial }) {
             </dl>
             <div className="flex flex-wrap items-center gap-3">
               <label htmlFor="filtro-clasificacion" className="text-sm font-medium">Filtrar detalle</label>
-              <select
+              <Combobox
                 id="filtro-clasificacion"
+                options={opcionesClasificacion}
                 value={filtro}
-                onChange={(e) => setFiltro(e.target.value as (typeof CLASIFICACIONES)[number])}
-                className="h-12 rounded-lg border border-border bg-surface px-3 text-sm"
-              >
-                {CLASIFICACIONES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+                onChange={(valor) => setFiltro(valor as (typeof CLASIFICACIONES)[number])}
+                className="w-56"
+              />
               <a href={`/api/admin/importaciones/${simulacion.importacion.id}/reporte`} download>
                 <Button type="button" variant="outline" size="sm">Descargar reporte</Button>
               </a>
