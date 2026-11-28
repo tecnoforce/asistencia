@@ -346,3 +346,65 @@ test('las columnas ordenan ascendente, descendente y restauran el orden original
     await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
   }
 });
+
+test('la barra filtra por puesto, área y cuadrante desde desplegables', async ({ page }) => {
+  const sufijo = test.info().project.name === 'mobile-chromium' ? '944' : '943';
+  const numeroObjetivo = `94${sufijo.slice(-1)}001`;
+  const numeroOtro = `94${sufijo.slice(-1)}002`;
+  const numeros = [numeroObjetivo, numeroOtro];
+  const puesto = `PUESTO FILTRO ${sufijo}`;
+  const area = `AREA FILTRO ${sufijo}`;
+  const cuadrante = test.info().project.name === 'mobile-chromium' ? 44 : 43;
+  const otroPuesto = `OTRO PUESTO ${sufijo}`;
+  const otraArea = `OTRA AREA ${sufijo}`;
+
+  await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  await prisma.empleado.create({
+    data: {
+      numeroEmpleado: numeroObjetivo,
+      nombreCompleto: `OBJETIVO FILTRO ${sufijo}`,
+      puesto,
+      direccionArea: area,
+      cuadrante,
+    },
+  });
+  await prisma.empleado.create({
+    data: {
+      numeroEmpleado: numeroOtro,
+      nombreCompleto: `OTRO FILTRO ${sufijo}`,
+      puesto: otroPuesto,
+      direccionArea: otraArea,
+      cuadrante: cuadrante + 1,
+    },
+  });
+
+  try {
+    await page.goto('/admin/login');
+    await esperarHidratacion(page);
+    await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
+    await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    const filtros = page.locator('form').first();
+    const tabla = page.locator('table').first();
+    const verificarFiltro = async (id: string, valor: string, parametro: string) => {
+      await filtros.locator('#puesto').selectOption(id === 'puesto' ? valor : '');
+      await filtros.locator('#direccionArea').selectOption(id === 'direccionArea' ? valor : '');
+      await filtros.locator('#cuadrante').selectOption(id === 'cuadrante' ? valor : '');
+      await filtros.getByRole('button', { name: 'Filtrar' }).click();
+      await expect(page).toHaveURL(new RegExp(`${parametro}=`));
+      await expect(tabla.locator('tbody tr')).toHaveCount(1);
+      await expect(tabla.locator('tbody')).toContainText(numeroObjetivo);
+      await expect(tabla.locator('tbody')).not.toContainText(numeroOtro);
+    };
+
+    await page.goto('/admin/empleados');
+    await filtros.waitFor();
+    await verificarFiltro('puesto', puesto, 'puesto');
+    await verificarFiltro('direccionArea', area, 'direccionArea');
+    await verificarFiltro('cuadrante', String(cuadrante), 'cuadrante');
+  } finally {
+    await prisma.empleado.deleteMany({ where: { numeroEmpleado: { in: numeros } } });
+  }
+});

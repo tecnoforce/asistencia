@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { leerSesion } from '@/lib/auth';
-import { listarEmpleados, sanitizarEmpleado } from '@/lib/servicios/empleados';
+import { listarEmpleados, opcionesFiltrosEmpleados, sanitizarEmpleado } from '@/lib/servicios/empleados';
 import { formatearFechaMX } from '@/lib/tiempo';
 
 export const dynamic = 'force-dynamic';
@@ -23,15 +23,19 @@ export default async function EmpleadosPage({ searchParams }: Params) {
   const sesion = await leerSesion();
   const pagina = Math.max(1, Number(valor(p, 'pagina')) || 1);
   const revelar = sesion?.rol === 'ADMIN' || sesion?.rol === 'RH';
-  const resultado = await listarEmpleados({
-    q: valor(p, 'q') || undefined,
-    estatus: (valor(p, 'estatus') || undefined) as 'ACTIVO' | 'BAJA' | undefined,
-    cuadrante: Number(valor(p, 'cuadrante')) || undefined,
-    puesto: valor(p, 'puesto') || undefined,
-    municipio: valor(p, 'municipio') || undefined,
-    pagina,
-    tamano: 25,
-  });
+  const [resultado, opciones] = await Promise.all([
+    listarEmpleados({
+      q: valor(p, 'q') || undefined,
+      estatus: (valor(p, 'estatus') || undefined) as 'ACTIVO' | 'BAJA' | undefined,
+      cuadrante: Number(valor(p, 'cuadrante')) || undefined,
+      puesto: valor(p, 'puesto') || undefined,
+      direccionArea: valor(p, 'direccionArea') || undefined,
+      municipio: valor(p, 'municipio') || undefined,
+      pagina,
+      tamano: 25,
+    }),
+    opcionesFiltrosEmpleados(),
+  ]);
   const paginas = Math.max(1, Math.ceil(resultado.total / resultado.tamano));
   const paramsFiltro = new URLSearchParams(
     Object.entries(p).flatMap(([clave, dato]) =>
@@ -60,7 +64,7 @@ export default async function EmpleadosPage({ searchParams }: Params) {
 
       <Card className="mb-6">
         <CardContent className="p-4">
-          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <div className="space-y-1">
               <label htmlFor="q" className="text-xs font-medium">Buscar</label>
               <Input id="q" name="q" placeholder="Número o nombre" defaultValue={valor(p, 'q')} />
@@ -74,12 +78,25 @@ export default async function EmpleadosPage({ searchParams }: Params) {
               </select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="cuadrante" className="text-xs font-medium">Cuadrante</label>
-              <Input id="cuadrante" name="cuadrante" inputMode="numeric" defaultValue={valor(p, 'cuadrante')} />
+              <label htmlFor="puesto" className="text-xs font-medium">Puesto</label>
+              <select id="puesto" name="puesto" defaultValue={valor(p, 'puesto')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
+                <option value="">Todos</option>
+                {opciones.puestos.map((puesto) => <option key={puesto} value={puesto}>{puesto}</option>)}
+              </select>
             </div>
             <div className="space-y-1">
-              <label htmlFor="puesto" className="text-xs font-medium">Puesto</label>
-              <Input id="puesto" name="puesto" defaultValue={valor(p, 'puesto')} />
+              <label htmlFor="direccionArea" className="text-xs font-medium">Área</label>
+              <select id="direccionArea" name="direccionArea" defaultValue={valor(p, 'direccionArea')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
+                <option value="">Todas</option>
+                {opciones.areas.map((area) => <option key={area} value={area}>{area}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="cuadrante" className="text-xs font-medium">Cuadrante</label>
+              <select id="cuadrante" name="cuadrante" defaultValue={valor(p, 'cuadrante')} className="h-12 w-full rounded-lg border border-border bg-surface px-3 text-sm">
+                <option value="">Todos</option>
+                {opciones.cuadrantes.map((cuadrante) => <option key={cuadrante} value={cuadrante}>{cuadrante}</option>)}
+              </select>
             </div>
             <div className="flex items-end gap-2">
               <Button type="submit" size="md">Filtrar</Button>

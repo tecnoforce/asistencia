@@ -9,6 +9,7 @@ export interface FiltrosEmpleados {
   estatus?: 'ACTIVO' | 'BAJA';
   cuadrante?: number;
   puesto?: string;
+  direccionArea?: string;
   municipio?: string;
   pagina: number;
   tamano: number;
@@ -24,7 +25,8 @@ function whereDeFiltros(filtros: FiltrosEmpleados): Prisma.EmpleadoWhereInput {
   return {
     ...(filtros.estatus ? { estatus: filtros.estatus } : {}),
     ...(filtros.cuadrante ? { cuadrante: filtros.cuadrante } : {}),
-    ...(filtros.puesto ? { puesto: { contains: filtros.puesto, mode: 'insensitive' as const } } : {}),
+    ...(filtros.puesto ? { puesto: filtros.puesto } : {}),
+    ...(filtros.direccionArea ? { direccionArea: filtros.direccionArea } : {}),
     ...(filtros.municipio ? { municipio: { contains: filtros.municipio, mode: 'insensitive' as const } } : {}),
     ...(filtros.q
       ? {
@@ -49,6 +51,35 @@ export async function listarEmpleados(filtros: FiltrosEmpleados) {
     prisma.empleado.count({ where }),
   ]);
   return { datos, total, pagina: filtros.pagina, tamano: filtros.tamano };
+}
+
+/** Valores distintos existentes en el catálogo para poblar los filtros de la barra. */
+export async function opcionesFiltrosEmpleados() {
+  const [puestos, areas, cuadrantes] = await Promise.all([
+    prisma.empleado.findMany({
+      where: { puesto: { not: null } },
+      select: { puesto: true },
+      distinct: ['puesto'],
+      orderBy: { puesto: 'asc' },
+    }),
+    prisma.empleado.findMany({
+      where: { direccionArea: { not: null } },
+      select: { direccionArea: true },
+      distinct: ['direccionArea'],
+      orderBy: { direccionArea: 'asc' },
+    }),
+    prisma.empleado.findMany({
+      where: { cuadrante: { not: null } },
+      select: { cuadrante: true },
+      distinct: ['cuadrante'],
+      orderBy: { cuadrante: 'asc' },
+    }),
+  ]);
+  return {
+    puestos: puestos.map((p) => p.puesto).filter((valor): valor is string => Boolean(valor)),
+    areas: areas.map((a) => a.direccionArea).filter((valor): valor is string => Boolean(valor)),
+    cuadrantes: cuadrantes.map((c) => c.cuadrante).filter((valor): valor is number => valor !== null),
+  };
 }
 
 function normalizarDatos(datos: DatosEmpleado) {

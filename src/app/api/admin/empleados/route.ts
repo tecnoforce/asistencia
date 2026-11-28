@@ -16,6 +16,7 @@ export async function GET(request: Request) {
       estatus: (p.get('estatus') as 'ACTIVO' | 'BAJA' | null) ?? undefined,
       cuadrante: Number.isFinite(cuadrante) ? cuadrante : undefined,
       puesto: p.get('puesto') ?? undefined,
+      direccionArea: p.get('direccionArea') ?? undefined,
       municipio: p.get('municipio') ?? undefined,
       pagina,
       tamano,
