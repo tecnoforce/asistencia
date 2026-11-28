@@ -14,7 +14,7 @@ async function iniciarSesion(page: Page) {
   await page.goto('/admin/login');
   await esperarHidratacion(page);
   await page.getByLabel('Correo electrónico').fill(process.env.ADMIN_EMAIL ?? 'admin@example.com');
-  await page.getByLabel('Contraseña').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
+  await page.locator('#password').fill(process.env.ADMIN_PASSWORD ?? 'CambiaEstaContrasena123');
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/admin$/);
 }

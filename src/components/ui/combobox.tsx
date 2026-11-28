@@ -41,12 +41,16 @@ export function Combobox({
   const contenedorRef = useRef<HTMLDivElement>(null);
   const entradaRef = useRef<HTMLInputElement>(null);
   const listaRef = useRef<HTMLUListElement>(null);
+  // Evita que el focus() realizado después de elegir una opción vuelva a abrir la lista.
+  const enfocandoTrasElegir = useRef(false);
   const [interno, setInterno] = useState(defaultValue ?? options[0]?.value ?? '');
   const [abierto, setAbierto] = useState(false);
   const [consulta, setConsulta] = useState('');
   const [indiceActivo, setIndiceActivo] = useState(0);
+  const [hidratado, setHidratado] = useState(false);
   const seleccion = value !== undefined ? value : interno;
 
+  useEffect(() => setHidratado(true), []);
   useEffect(() => {
     if (value === undefined && defaultValue !== undefined) setInterno(defaultValue);
   }, [value, defaultValue]);
@@ -81,7 +85,7 @@ export function Combobox({
   }, [abierto, indiceActivo, filtradas]);
 
   function abrir() {
-    if (disabled) return;
+    if (disabled || enfocandoTrasElegir.current) return;
     setConsulta('');
     const indice = options.findIndex((opcion) => opcion.value === seleccion);
     setIndiceActivo(indice >= 0 ? indice : 0);
@@ -97,7 +101,9 @@ export function Combobox({
     if (value === undefined) setInterno(opcion.value);
     onChange?.(opcion.value);
     cerrar();
+    enfocandoTrasElegir.current = true;
     entradaRef.current?.focus();
+    enfocandoTrasElegir.current = false;
   }
 
   function alEscribir(evento: ChangeEvent<HTMLInputElement>) {
@@ -137,6 +143,7 @@ export function Combobox({
       <input
         ref={entradaRef}
         id={id}
+        data-hidratado={hidratado ? 'true' : 'false'}
         role="combobox"
         aria-label={ariaLabel}
         aria-expanded={abierto}

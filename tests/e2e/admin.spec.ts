@@ -53,6 +53,10 @@ test('login, importación de Excel y empleados visibles', async ({ page }) => {
   await page.getByRole('button', { name: /Importar \d+ empleados nuevos/ }).click();
   await expect(page.getByText(/Se insertaron \d+ empleados nuevos/)).toBeVisible();
 
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar reporte' }).click();
+  expect((await descarga).suggestedFilename()).toBe('resultado_importacion.xlsx');
+
   await page.goto('/admin/empleados?q=900001');
   await expect(page.getByText('ANA FICTICIA PRUEBA')).toBeVisible();
 });
