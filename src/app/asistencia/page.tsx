@@ -15,7 +15,12 @@ export default async function PaginaAsistencia() {
       <div className="fixed right-3 top-3 z-30 sm:right-4 sm:top-4">
         <RelojEnVivo />
       </div>
-      <KioscoForm nombreInstitucion={config.nombreInstitucion} />
+      <KioscoForm
+        nombreInstitucion={config.nombreInstitucion}
+        kioscoActivo={config.kioscoActivo}
+        kioscoHoraInicio={config.kioscoHoraInicio}
+        kioscoHoraFin={config.kioscoHoraFin}
+      />
     </>
   );
 }

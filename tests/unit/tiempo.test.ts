@@ -11,7 +11,9 @@ import {
   formatearFechaMX,
   formatearFechaVisible,
   formatearHoraMX,
+  kioscoAbierto,
   minutosDeRetardo,
+  motivoKioscoCerrado,
 } from '@/lib/tiempo';
 
 describe('utilería de tiempo', () => {
@@ -25,6 +27,17 @@ describe('utilería de tiempo', () => {
     expect(dentroDeVentana('03:00', '22:00', '05:00')).toBe(true);
     expect(dentroDeVentana('12:00', '22:00', '05:00')).toBe(false);
     expect(dentroDeVentana('09:00', '05:00', '23:59')).toBe(true);
+  });
+
+  it('evalúa disponibilidad del kiosco por estado y ventana horaria', () => {
+    const base = { kioscoActivo: true, kioscoHoraInicio: '08:00', kioscoHoraFin: '17:00' };
+    expect(kioscoAbierto(base, '08:00')).toBe(true);
+    expect(kioscoAbierto(base, '17:00')).toBe(true);
+    expect(kioscoAbierto(base, '17:01')).toBe(false);
+    expect(kioscoAbierto({ ...base, kioscoActivo: false }, '10:00')).toBe(false);
+    expect(motivoKioscoCerrado({ ...base, kioscoActivo: false }, '10:00')).toBe('KIOSCO_INACTIVO');
+    expect(motivoKioscoCerrado(base, '17:01')).toBe('FUERA_DE_HORARIO');
+    expect(motivoKioscoCerrado(base, '10:00')).toBeNull();
   });
 
   it('identifica días hábiles e inhábiles', () => {

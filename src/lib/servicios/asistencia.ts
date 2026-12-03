@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { obtenerConfiguracion } from '../config';
+import { obtenerConfiguracion, type ConfiguracionSistema } from '../config';
 import { prisma } from '../db';
 import { AppError } from '../errores';
 import { ahoraMX, dentroDeVentana, fechaDeBD, horaDeBD } from '../tiempo';
@@ -28,6 +28,15 @@ const seleccionPublica = {
   municipio: true,
 } as const;
 
+function asegurarKioscoAbierto(config: ConfiguracionSistema, horaTexto: string) {
+  if (!config.kioscoActivo) {
+    throw new AppError('KIOSCO_INACTIVO', 'El kiosco está desactivado.');
+  }
+  if (!dentroDeVentana(horaTexto, config.kioscoHoraInicio, config.kioscoHoraFin)) {
+    throw new AppError('FUERA_DE_HORARIO', 'Fuera de la ventana de registro.');
+  }
+}
+
 async function empleadoActivoPorNumero(numeroEmpleado: string) {
   const empleado = await prisma.empleado.findUnique({
     where: { numeroEmpleado },
@@ -41,10 +50,13 @@ async function empleadoActivoPorNumero(numeroEmpleado: string) {
 }
 
 export async function buscarParaKiosco(numeroEmpleado: string): Promise<ResultadoBusqueda> {
+  const config = await obtenerConfiguracion();
+  const ahora = ahoraMX();
+  asegurarKioscoAbierto(config, ahora.horaTexto);
+
   const empleado = await empleadoActivoPorNumero(numeroEmpleado);
-  const { fecha } = ahoraMX();
   const asistencia = await prisma.asistencia.findUnique({
-    where: { uq_asistencia_empleado_fecha: { empleadoId: empleado.id, fecha } },
+    where: { uq_asistencia_empleado_fecha: { empleadoId: empleado.id, fecha: ahora.fecha } },
     select: { hora: true },
   });
   const publico = {
@@ -67,13 +79,8 @@ export async function registrarEnKiosco(
   contexto: { ip: string | null; userAgent: string | null },
 ) {
   const config = await obtenerConfiguracion();
-  if (!config.kioscoActivo) {
-    throw new AppError('KIOSCO_INACTIVO', 'El kiosco está desactivado.');
-  }
   const ahora = ahoraMX();
-  if (!dentroDeVentana(ahora.horaTexto, config.kioscoHoraInicio, config.kioscoHoraFin)) {
-    throw new AppError('FUERA_DE_HORARIO', 'Fuera de la ventana de registro.');
-  }
+  asegurarKioscoAbierto(config, ahora.horaTexto);
 
   const empleado = await empleadoActivoPorNumero(numeroEmpleado);
   const existente = await prisma.asistencia.findUnique({

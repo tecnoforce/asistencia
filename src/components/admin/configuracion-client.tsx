@@ -125,6 +125,7 @@ export function ConfiguracionClient({
           <div className="space-y-1">
             <label htmlFor="kiosco-fin" className="text-sm font-medium">Kiosco cierra</label>
             <Input id="kiosco-fin" type="time" value={config.kioscoHoraFin} onChange={(e) => actualizar('kioscoHoraFin', e.target.value)} />
+            <p className="text-xs text-foreground/60">Después de esta hora no se podrán registrar asistencias.</p>
           </div>
         </div>
         <label className="mt-4 flex items-center gap-2 text-sm">

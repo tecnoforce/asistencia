@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LogoSep } from '@/components/branding/logo-sep';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { mensajeKiosco } from '@/lib/mensajes';
 import type { EmpleadoPublico } from '@/lib/servicios/asistencia';
-import { fechaAControl } from '@/lib/tiempo';
+import { dentroDeVentana, fechaAControl } from '@/lib/tiempo';
 import { EstadoResultado } from './estado-resultado';
 import { NumeroEmpleadoInput } from './numero-input';
 import { TarjetaConfirmacion } from './tarjeta-confirmacion';
@@ -31,13 +31,35 @@ interface RespuestaRegistro {
   hora: string;
 }
 
+interface Props {
+  nombreInstitucion: string;
+  kioscoActivo: boolean;
+  kioscoHoraInicio: string;
+  kioscoHoraFin: string;
+}
+
 async function leer<T>(respuesta: Response): Promise<T> {
   const datos = (await respuesta.json()) as T & Partial<RespuestaError>;
   if (!respuesta.ok) throw datos as RespuestaError;
   return datos as T;
 }
 
-export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string }) {
+function horaMxActual(): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Mexico_City',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date());
+}
+
+export function KioscoForm({
+  nombreInstitucion,
+  kioscoActivo,
+  kioscoHoraInicio,
+  kioscoHoraFin,
+}: Props) {
   const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [numero, setNumero] = useState('');
   const [empleado, setEmpleado] = useState<EmpleadoPublico | null>(null);
@@ -47,8 +69,22 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
   const [cargando, setCargando] = useState(false);
   const [resultado, setResultado] = useState<RespuestaRegistro | null>(null);
   const [hidratado, setHidratado] = useState(false);
+  const [horaActual, setHoraActual] = useState(() => horaMxActual());
 
   useEffect(() => setHidratado(true), []);
+
+  useEffect(() => {
+    const actualizar = () => setHoraActual(horaMxActual());
+    actualizar();
+    const id = window.setInterval(actualizar, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const abierto = useMemo(
+    () => kioscoActivo && dentroDeVentana(horaActual, kioscoHoraInicio, kioscoHoraFin),
+    [horaActual, kioscoActivo, kioscoHoraFin, kioscoHoraInicio],
+  );
+  const motivoCierre = !kioscoActivo ? 'KIOSCO_INACTIVO' : !abierto ? 'FUERA_DE_HORARIO' : null;
 
   const reiniciar = useCallback(() => {
     setPaso(1);
@@ -62,6 +98,10 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
 
   async function buscar(evento: React.FormEvent) {
     evento.preventDefault();
+    if (motivoCierre) {
+      setError(mensajeKiosco(motivoCierre));
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -85,6 +125,10 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
   }
 
   async function registrar() {
+    if (motivoCierre) {
+      setError(mensajeKiosco(motivoCierre));
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -109,6 +153,10 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
     }
   }
 
+  const detalleCierre = !kioscoActivo
+    ? undefined
+    : `Horario de registro: ${kioscoHoraInicio} a ${kioscoHoraFin} (hora de México).`;
+
   return (
     <main data-hidratado={hidratado ? 'true' : 'false'} className="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-6 px-3 py-8 sm:max-w-2xl sm:px-6 sm:py-12 lg:max-w-3xl">
       <header className="space-y-2 px-14 text-center sm:px-0">
@@ -119,7 +167,17 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
         <h1 className="text-2xl font-bold sm:text-4xl">Registro de asistencia</h1>
       </header>
 
-      {paso === 1 && (
+      {motivoCierre && paso !== 3 && (
+        <Card className="border-warning/40 bg-warning/5">
+          <CardContent className="space-y-2 py-8 text-center" role="status">
+            <h2 className="text-xl font-semibold">Kiosco no disponible</h2>
+            <p className="text-foreground/80">{mensajeKiosco(motivoCierre)}</p>
+            {detalleCierre && <p className="text-sm text-foreground/60">{detalleCierre}</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {!motivoCierre && paso === 1 && (
         <Card>
           <CardHeader>
             <h2 className="text-xl font-semibold">Captura tu número de empleado</h2>
@@ -142,14 +200,26 @@ export function KioscoForm({ nombreInstitucion }: { nombreInstitucion: string })
 
       {paso === 2 && empleado && (
         <div className="space-y-4">
-          <TarjetaConfirmacion
-            empleado={empleado}
-            yaRegistrada={yaRegistrada}
-            horaRegistro={horaRegistro}
-            cargando={cargando}
-            onConfirmar={registrar}
-            onRegresar={reiniciar}
-          />
+          {motivoCierre ? (
+            <Card className="border-warning/40 bg-warning/5">
+              <CardContent className="space-y-3 py-8 text-center" role="status">
+                <p className="text-lg font-semibold">{mensajeKiosco(motivoCierre)}</p>
+                {detalleCierre && <p className="text-sm text-foreground/60">{detalleCierre}</p>}
+                <Button type="button" size="lg" onClick={reiniciar}>
+                  Regresar
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <TarjetaConfirmacion
+              empleado={empleado}
+              yaRegistrada={yaRegistrada}
+              horaRegistro={horaRegistro}
+              cargando={cargando}
+              onConfirmar={registrar}
+              onRegresar={reiniciar}
+            />
+          )}
           {error && (
             <p role="alert" className="text-center font-medium text-danger">
               {error}

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { AppError } from '@/lib/errores';
 import { consumirLimite } from '@/lib/rate-limit';
-import { registrarEnKiosco } from '@/lib/servicios/asistencia';
+import { buscarParaKiosco, registrarEnKiosco } from '@/lib/servicios/asistencia';
 import { registrarManual } from '@/lib/servicios/asistencias-admin';
 import { aplicarImportacion, simularImportacion } from '@/lib/servicios/importaciones';
 import { generarReporte } from '@/lib/servicios/reportes';
@@ -15,6 +15,42 @@ const prisma = new PrismaClient();
 const hoy = DateTime.now().setZone('America/Mexico_City').toISODate()!;
 const numerosPrueba = ['990001', '990002', '990003', '990004', '900001', '900002'];
 const contexto = { ip: '127.0.0.1', userAgent: 'vitest' };
+const configKioscoOriginal: Record<string, string | null> = {};
+
+async function guardarConfigKiosco(clave: string, valor: string) {
+  if (!(clave in configKioscoOriginal)) {
+    const actual = await prisma.configuracion.findUnique({ where: { clave } });
+    configKioscoOriginal[clave] = actual?.valor ?? null;
+  }
+  await prisma.configuracion.upsert({
+    where: { clave },
+    create: { clave, valor },
+    update: { valor },
+  });
+}
+
+async function configurarKioscoAbierto() {
+  const ahora = DateTime.now().setZone('America/Mexico_City');
+  await guardarConfigKiosco('kiosco_activo', 'true');
+  await guardarConfigKiosco(
+    'kiosco_hora_inicio',
+    ahora.minus({ hours: 1 }).toFormat('HH:mm:ss'),
+  );
+  await guardarConfigKiosco('kiosco_hora_fin', ahora.plus({ hours: 1 }).toFormat('HH:mm:ss'));
+}
+
+async function restaurarConfigKiosco() {
+  for (const [clave, valor] of Object.entries(configKioscoOriginal)) {
+    if (valor === null) await prisma.configuracion.deleteMany({ where: { clave } });
+    else {
+      await prisma.configuracion.upsert({
+        where: { clave },
+        create: { clave, valor },
+        update: { valor },
+      });
+    }
+  }
+}
 
 async function limpiar() {
   const empleados = await prisma.empleado.findMany({
@@ -49,14 +85,11 @@ async function crearEmpleado(numero: string, estatus: 'ACTIVO' | 'BAJA' = 'ACTIV
 
 beforeAll(async () => {
   await limpiar();
-  await prisma.configuracion.upsert({
-    where: { clave: 'kiosco_activo' },
-    create: { clave: 'kiosco_activo', valor: 'true' },
-    update: { valor: 'true' },
-  });
+  await configurarKioscoAbierto();
 });
 
 afterAll(async () => {
+  await restaurarConfigKiosco();
   await limpiar();
   await prisma.$disconnect();
 });
@@ -93,6 +126,30 @@ describe('registro de asistencia en kiosco', () => {
     await expect(registrarEnKiosco('990003', contexto)).rejects.toMatchObject({
       codigo: 'EMPLEADO_INACTIVO',
     });
+  });
+
+  it('no permite buscar ni registrar cuando el kiosco está fuera de horario', async () => {
+    const ahora = DateTime.now().setZone('America/Mexico_City');
+    await guardarConfigKiosco('kiosco_hora_inicio', ahora.minus({ hours: 3 }).toFormat('HH:mm:ss'));
+    await guardarConfigKiosco('kiosco_hora_fin', ahora.minus({ minutes: 1 }).toFormat('HH:mm:ss'));
+
+    await expect(buscarParaKiosco('990001')).rejects.toMatchObject({ codigo: 'FUERA_DE_HORARIO' });
+    await expect(registrarEnKiosco('990001', contexto)).rejects.toMatchObject({
+      codigo: 'FUERA_DE_HORARIO',
+    });
+
+    await configurarKioscoAbierto();
+  });
+
+  it('no permite buscar ni registrar cuando el kiosco está inactivo', async () => {
+    await guardarConfigKiosco('kiosco_activo', 'false');
+
+    await expect(buscarParaKiosco('990001')).rejects.toMatchObject({ codigo: 'KIOSCO_INACTIVO' });
+    await expect(registrarEnKiosco('990001', contexto)).rejects.toMatchObject({
+      codigo: 'KIOSCO_INACTIVO',
+    });
+
+    await configurarKioscoAbierto();
   });
 
   it('el reporte R1 devuelve el registro con fecha y hora del servidor', async () => {

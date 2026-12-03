@@ -33,6 +33,21 @@ export function dentroDeVentana(
   return finMin >= ini ? actual >= ini && actual <= finMin : actual >= ini || actual <= finMin;
 }
 
+type ConfigKiosco = Pick<ConfiguracionSistema, 'kioscoActivo' | 'kioscoHoraInicio' | 'kioscoHoraFin'>;
+
+export function kioscoAbierto(config: ConfigKiosco, horaTexto = ahoraMX().horaTexto): boolean {
+  return config.kioscoActivo && dentroDeVentana(horaTexto, config.kioscoHoraInicio, config.kioscoHoraFin);
+}
+
+export function motivoKioscoCerrado(
+  config: ConfigKiosco,
+  horaTexto = ahoraMX().horaTexto,
+): 'KIOSCO_INACTIVO' | 'FUERA_DE_HORARIO' | null {
+  if (!config.kioscoActivo) return 'KIOSCO_INACTIVO';
+  if (!dentroDeVentana(horaTexto, config.kioscoHoraInicio, config.kioscoHoraFin)) return 'FUERA_DE_HORARIO';
+  return null;
+}
+
 export function esDiaHabil(
   fecha: Date,
   config: Pick<ConfiguracionSistema, 'diasLaborales'>,
